@@ -237,6 +237,14 @@ private struct AddressEditView: View {
 					.disableAutocorrection(true)
 					.focused($focused)
 					.onSubmit { submit(text) }
+				if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+					Button {
+						submit(text)
+					} label: {
+						Image(systemName: "arrow.right.circle.fill")
+							.foregroundColor(.accentColor)
+					}
+				}
 				Button("Cancel") { cancel() }
 					.foregroundColor(.accentColor)
 			}
@@ -648,18 +656,6 @@ private final class BrowserWebViewDelegate: NSObject, WKNavigationDelegate, WKUI
 	/// policy and the window-creation delegate.
 	private var lastHandledURL: String?
 	private var lastHandledAt: TimeInterval = 0
-	
-	func webView(_ webView: WKWebView,
-	             decidePolicyFor navigationAction: WKNavigationAction,
-	             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-		if navigationAction.targetFrame == nil,
-		   let url = navigationAction.request.url,
-		   handleNewWindow(url) {
-			decisionHandler(.cancel)
-			return
-		}
-		decisionHandler(.allow)
-	}
 	
 	func webView(_ webView: WKWebView,
 	             createWebViewWithConfiguration configuration: WKWebViewConfiguration,
