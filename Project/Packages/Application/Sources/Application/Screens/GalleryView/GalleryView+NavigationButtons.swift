@@ -12,7 +12,7 @@ extension GalleryView {
 	var leadingButtons: some ToolbarContent {
 		ToolbarItemGroup(placement: .navigationBarLeading) {
 			Button {
-				showBrowser = true
+				settings.appMode = .browser
 			} label: {
 				Image(systemName: "globe")
 			}

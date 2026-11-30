@@ -21,7 +21,6 @@ public struct SettingsView: View {
 	@State var resetPasscode: Bool = false
 	@State var setDecoyPasscode: Bool = false
 	@State var showDecoyConflict: Bool = false
-	@State var showBrowser = false
 	let version = "1.0"
 	
 	public init() {}
@@ -106,7 +105,8 @@ public struct SettingsView: View {
 						Text("Haptic Feedback")
 					}
 					Button {
-						showBrowser = true
+						dismiss()
+						settings.appMode = .browser
 					} label: {
 						HStack {
 							Label("Web Browser", systemImage: "globe")
@@ -148,9 +148,6 @@ public struct SettingsView: View {
 				ToolbarItem(placement: .cancellationAction) {
 					ModalDismissButton(dismiss)
 				}
-			}
-			.fullScreenCover(isPresented: $showBrowser) {
-				BrowserView()
 			}
 		}
 	}

@@ -8,14 +8,14 @@ import WebKit
 
 public struct BrowserView: View {
 	@StateObject private var store = BrowserStore()
-	@Environment(\.dismiss) private var dismiss
+	private let onExit: () -> Void
 	@State private var editingAddress = false
 	@State private var addressDraft = ""
 	@State private var showTabs = false
 	@State private var showHistory = false
 	@State private var showShare = false
 	
-	public init() {}
+	public init(onExit: @escaping () -> Void = {}) { self.onExit = onExit }
 	
 	public var body: some View {
 		ZStack(alignment: .top) {
@@ -55,6 +55,12 @@ public struct BrowserView: View {
 	
 	private var topBar: some View {
 		HStack(spacing: 8) {
+			Button {
+				onExit()
+			} label: {
+				Image(systemName: "folder.fill")
+					.font(.title3)
+			}
 			Button {
 				addressDraft = currentAddressInput
 				withAnimation { editingAddress = true }
@@ -114,9 +120,9 @@ public struct BrowserView: View {
 				}
 				Divider()
 				Button {
-					dismiss()
+					onExit()
 				} label: {
-					Label("Close Browser", systemImage: "xmark.circle")
+					Label("Back to Vault", systemImage: "folder.fill")
 				}
 			} label: {
 				Image(systemName: "ellipsis.circle")

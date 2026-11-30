@@ -8,6 +8,7 @@
 import LockScreen
 import Middleware
 import Persistence
+import Settings
 import SwiftUI
 
 struct ContentView: View {
@@ -35,6 +36,9 @@ struct ContentView: View {
 			NavigationView {
 				if duressMode {
 					DuressGalleryView(isLocked: $appState.isLocked)
+				} else if settings.appMode == .browser {
+					BrowserView { settings.appMode = .files }
+						.navigationBarHidden(true)
 				} else {
 					GalleryView(isLocked: $appState.isLocked)
 				}

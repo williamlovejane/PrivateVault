@@ -8,6 +8,11 @@
 import Persistence
 import SwiftUI
 
+public enum AppMode: Int {
+	case files = 0
+	case browser = 1
+}
+
 public class UserSettings: ObservableObject {
 	@Published public var maxAttempts = UserDefaults.standard.object(forKey: .maxAttempts) as? Int ?? 5 {
 		didSet { UserDefaults.standard.set(maxAttempts, forKey: .maxAttempts) }
@@ -37,6 +42,10 @@ public class UserSettings: ObservableObject {
 		didSet { UserDefaults.standard.set(hapticFeedback, forKey: .hapticFeedback) }
 	}
 	
+	@Published public var appMode: AppMode = AppMode(rawValue: UserDefaults.standard.integer(forKey: .appMode)) ?? .files {
+		didSet { UserDefaults.standard.set(appMode.rawValue, forKey: .appMode) }
+	}
+	
 	//	Ignored for now
 	@Published public var contentMode: ContentMode = .fit
 	
@@ -55,4 +64,5 @@ private extension String {
 	static let showDetails = "showDetails"
 	static let sound = "sound"
 	static let hapticFeedback = "hapticFeedback"
+	static let appMode = "appMode"
 }
