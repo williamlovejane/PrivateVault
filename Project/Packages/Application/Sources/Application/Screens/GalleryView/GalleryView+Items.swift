@@ -89,7 +89,12 @@ extension GalleryView {
 		Group {
 			switch selection {
 			case let .url(url): SafariView(url: url)
-			case let .quickLook(selection): QuickLookView(store: diskStore, selection: selection)
+			case let .quickLook(selection):
+			if selection.selectedItemIsVideo {
+				VideoPlayerView(store: diskStore, selection: selection)
+			} else {
+				QuickLookView(store: diskStore, selection: selection)
+			}
 			}
 		}
 		.ignoresSafeArea()

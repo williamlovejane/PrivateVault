@@ -11,9 +11,14 @@ import SwiftUI
 
 public struct QuickLookView: UIViewControllerRepresentable {
 	public struct Selection {
-		let items: [StoredItem]
-		let selectedIndex: Int
-		
+		public let items: [StoredItem]
+		public let selectedIndex: Int
+
+		public var selectedItemIsVideo: Bool {
+			guard items.indices.contains(selectedIndex) else { return false }
+			return items[selectedIndex].dataType == .video
+		}
+
 		public init(items: [StoredItem], selectedIndex: Int) {
 			self.items = items
 			self.selectedIndex = selectedIndex
@@ -40,6 +45,13 @@ public struct QuickLookView: UIViewControllerRepresentable {
 	public func updateUIViewController(_: UINavigationController, context _: Context) {}
 	
 	public static func dismantleUIViewController(_ uiViewController: UINavigationController, coordinator _: ()) {
+		// Release the temporary files only when the whole Quick Look view is
+		// torn down. QLPreviewController pushes its own internal "list" screen
+		// onto this navigation stack; clearing files in viewDidDisappear made
+		// that list lose its URLs, pop straight back, and restart the video.
+		if let controller = uiViewController.viewControllers.first as? Controller {
+			controller.releaseTemporaryFiles()
+		}
 		// If we don't remove from the navigation controller this view controller doesn't get released
 		uiViewController.viewControllers = []
 	}
@@ -96,9 +108,7 @@ public struct QuickLookView: UIViewControllerRepresentable {
 			currentPreviewItemIndex = initialIndex
 		}
 		
-		override func viewDidDisappear(_ animated: Bool) {
-			super.viewDidDisappear(animated)
-			
+		func releaseTemporaryFiles() {
 			items.map(\.storedItem).forEach(store.remove)
 		}
 		

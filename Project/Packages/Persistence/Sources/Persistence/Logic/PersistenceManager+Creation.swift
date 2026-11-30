@@ -205,14 +205,15 @@ public extension PersistenceManager {
 	}
 	
 	private func storeImage(at url: URL, folder: Folder?, completion: @escaping (Result<Void, ImportError>) -> Void) {
-		guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else {
+		// .mappedIfSafe maps large files instead of copying them into memory
+		guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), let image = UIImage(data: data) else {
 			return completion(.failure(.cantLoadImage))
 		}
 		storeImage(image: image, name: url.filename, fileExtension: url.pathExtension, folder: folder, completion: completion)
 	}
-	
+
 	private func storeVideo(at url: URL, folder: Folder?, completion: @escaping (Result<Void, ImportError>) -> Void) {
-		guard let data = try? Data(contentsOf: url) else {
+		guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
 			return completion(.failure(.cantLoadVideo))
 		}
 		let previewGenerator = AVAssetImageGenerator(asset: AVAsset(url: url))
@@ -223,12 +224,15 @@ public extension PersistenceManager {
 		DispatchQueue.main.async { [self] in
 			_ = StoredItem(context: context, data: data, previewData: previewData, type: .video, name: url.filename, fileExtension: url.pathExtension, folder: folder)
 			self.registerImportedData(data)
+			// Flush the external blob to disk now so Core Data can release the
+			// large data instead of holding every imported file in memory.
+			self.save()
 			completion(.success(()))
 		}
 	}
-	
+
 	private func storeFile(at url: URL, folder: Folder?, completion: @escaping (Result<Void, ImportError>) -> Void) {
-		guard let data = try? Data(contentsOf: url) else {
+		guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
 			return completion(.failure(.cantReadFile))
 		}
 		let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(side: previewSize), scale: 2, representationTypes: [.thumbnail])
@@ -237,6 +241,7 @@ public extension PersistenceManager {
 			DispatchQueue.main.async {
 				_ = StoredItem(context: self.context, data: data, previewData: previewData, type: .file, name: url.filename, fileExtension: url.pathExtension, folder: folder)
 				self.registerImportedData(data)
+				self.save()
 				completion(.success(()))
 			}
 		}

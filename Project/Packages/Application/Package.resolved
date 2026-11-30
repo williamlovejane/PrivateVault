@@ -1,0 +1,42 @@
+{
+  "originHash" : "b92a415562100342691c7fa69d40cceffad3a26d7cec53d94f3098cce97b8656",
+  "pins" : [
+    {
+      "identity" : "cgmath",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/EmilioPelaez/CGMath",
+      "state" : {
+        "revision" : "3c67235bca4719249647b80c46aa02bf30a5b780",
+        "version" : "1.0.5"
+      }
+    },
+    {
+      "identity" : "hierarchyresponder",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/EmilioPelaez/HierarchyResponder",
+      "state" : {
+        "revision" : "4d8797f25442863240987222ed2b95c89aa8ea14",
+        "version" : "1.2.2"
+      }
+    },
+    {
+      "identity" : "keychainaccess",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kishikawakatsumi/KeychainAccess",
+      "state" : {
+        "revision" : "84e546727d66f1adc5439debad16270d0fdd04e7",
+        "version" : "4.2.2"
+      }
+    },
+    {
+      "identity" : "toolkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/EmilioPelaez/ToolKit",
+      "state" : {
+        "revision" : "a51e6d30762d16e2e55ce46a280990e8bf2c82c5",
+        "version" : "0.3.2"
+      }
+    }
+  ],
+  "version" : 3
+}

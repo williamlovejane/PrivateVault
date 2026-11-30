@@ -23,7 +23,8 @@ struct PersistenceModifier: ViewModifier {
 		.receive(on: DispatchQueue.main)
 	
 	init(usage: PersistenceManager.Usage) {
-		let usesCloud = usage == .main
+		// Local/sideloaded builds have no CloudKit entitlement; keep sync off.
+		let usesCloud = false
 		self._manager = StateObject(wrappedValue: PersistenceManager(usage: usage))
 		self.usesCloud = usesCloud
 		self._iCloudEnabled = State(initialValue: usesCloud)

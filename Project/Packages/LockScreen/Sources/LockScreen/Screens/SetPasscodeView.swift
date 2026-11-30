@@ -24,10 +24,14 @@ public struct SetPasscodeView: View {
 	@State var showMismatchAlert = false
 	
 	let newCode: (String, Int) -> Void
+	let title: String
+	let fixedLength: Bool
 	
-	public init(code: String = "", codeLength: Int = 4, newCode: @escaping (String, Int) -> Void) {
+	public init(code: String = "", codeLength: Int = 4, title: String = "Create your Passcode", fixedLength: Bool = false, newCode: @escaping (String, Int) -> Void) {
 		self._code = State(initialValue: code)
 		self._codeLength = State(initialValue: codeLength)
+		self.title = title
+		self.fixedLength = fixedLength
 		self.newCode = newCode
 	}
 	
@@ -38,7 +42,7 @@ public struct SetPasscodeView: View {
 				VStack(spacing: 10) {
 					if enteredCode.isEmpty {
 						VStack {
-							Text("Create your Passcode")
+							Text(title)
 								.font(.title)
 							
 						}
@@ -48,12 +52,14 @@ public struct SetPasscodeView: View {
 							.font(.title)
 							.transition(.opacity.combined(with: .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))))
 					}
-					Picker(selection: $codeLengthIndex, label: Text("")) {
-						Text("4 Digits").tag(0)
-						Text("6 Digits").tag(1)
+					if !fixedLength {
+						Picker(selection: $codeLengthIndex, label: Text("")) {
+							Text("4 Digits").tag(0)
+							Text("6 Digits").tag(1)
+						}
+						.pickerStyle(SegmentedPickerStyle())
+						.opacity(enteredCode.isEmpty ? 1 : 0)
 					}
-					.pickerStyle(SegmentedPickerStyle())
-					.opacity(enteredCode.isEmpty ? 1 : 0)
 				}
 				InputDisplay(input: $code, codeLength: codeLength, textColor: textColor, displayColor: displayColor)
 				KeypadView(input: input, delete: delete) { Spacer() }

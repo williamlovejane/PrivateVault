@@ -9,7 +9,21 @@ import Foundation
 import Persistence
 
 public enum PreviewSelection: Identifiable {
-	public var id: UUID { UUID() }
+	// Must be stable: fullScreenCover(item:) uses `id` to decide which sheet is
+	// presented. A fresh UUID on every access made SwiftUI treat any body
+	// refresh as a new selection, dismissing the current preview (and its
+	// internal item list) and immediately presenting it again.
+	public var id: String {
+		switch self {
+		case let .url(url):
+			return "url:\(url.absoluteString)"
+		case let .quickLook(selection):
+			let selected = selection.items.indices.contains(selection.selectedIndex)
+				? selection.items[selection.selectedIndex]
+				: nil
+			return "quicklook:\(selected?.id ?? "none"):\(selection.items.count)"
+		}
+	}
 	
 	case url(URL)
 	case quickLook(QuickLookView.Selection)

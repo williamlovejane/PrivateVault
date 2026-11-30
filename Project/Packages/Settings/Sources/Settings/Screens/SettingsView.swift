@@ -19,6 +19,8 @@ public struct SettingsView: View {
 	let biometricsContext = LAContext()
 
 	@State var resetPasscode: Bool = false
+	@State var setDecoyPasscode: Bool = false
+	@State var showDecoyConflict: Bool = false
 	let version = "1.0"
 	
 	public init() {}
@@ -66,6 +68,34 @@ public struct SettingsView: View {
 								.foregroundColor(Color(.tertiaryLabel))
 						}
 					}
+					if passcodeManager.decoyPasscodeSet {
+						HStack {
+							VStack(alignment: .leading, spacing: 2) {
+								Text("Decoy Passcode")
+								Text("Unlocks an empty vault")
+									.font(.caption)
+									.foregroundColor(.secondary)
+							}
+							Spacer()
+							Button("Remove") {
+								passcodeManager.clearDecoyPasscode()
+							}
+							.foregroundColor(.red)
+						}
+					} else {
+						Button {
+							setDecoyPasscode = true
+						} label: {
+							HStack {
+								Text("Set Decoy Passcode")
+									.foregroundColor(.primary)
+								Spacer()
+								Image(systemName: "chevron.right")
+									.font(.footnote.weight(.semibold))
+									.foregroundColor(Color(.tertiaryLabel))
+							}
+						}
+					}
 				}
 				Section(header: Text("General")) {
 					Toggle(isOn: $settings.sound) {
@@ -73,6 +103,12 @@ public struct SettingsView: View {
 					}
 					Toggle(isOn: $settings.hapticFeedback) {
 						Text("Haptic Feedback")
+					}
+					NavigationLink(destination: StorageInspectorView()) {
+						HStack {
+							Label("Storage & Files", systemImage: "internaldrive")
+							Spacer()
+						}
 					}
 				}
 				Section(header: Text("iCloud")) {
@@ -93,6 +129,12 @@ public struct SettingsView: View {
 			.listStyle(InsetGroupedListStyle())
 			.navigationTitle("Settings")
 			.navigationDestination(isPresented: $resetPasscode) { resetView }
+			.navigationDestination(isPresented: $setDecoyPasscode) { decoyView }
+			.alert("Decoy Can't Match Passcode", isPresented: $showDecoyConflict) {
+				Button("OK", role: .cancel) {}
+			} message: {
+				Text("The decoy passcode must be different from your real passcode. Please choose another one.")
+			}
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					ModalDismissButton(dismiss)
@@ -103,11 +145,31 @@ public struct SettingsView: View {
 	
 	var resetView: some View {
 		SetPasscodeView { newCode, newLength in
+			// A decoy passcode must match the real passcode's length. If the real
+			// passcode changes length or value, drop the old decoy to avoid conflicts.
+			if passcodeManager.decoyPasscodeSet && (newLength != passcodeManager.passcodeLength || newCode == passcodeManager.decoyPasscode) {
+				passcodeManager.clearDecoyPasscode()
+			}
 			passcodeManager.passcodeLength = newLength
 			passcodeManager.passcode = newCode
 			resetPasscode = false
 		}
 		.navigationBarTitle(Text("Reset"), displayMode: .inline)
+	}
+
+	var decoyView: some View {
+		SetPasscodeView(codeLength: passcodeManager.passcodeLength,
+		                title: "Create Decoy Passcode",
+		                fixedLength: true) { newCode, _ in
+			guard newCode != passcodeManager.passcode else {
+				setDecoyPasscode = false
+				showDecoyConflict = true
+				return
+			}
+			passcodeManager.decoyPasscode = newCode
+			setDecoyPasscode = false
+		}
+		.navigationBarTitle(Text("Decoy Passcode"), displayMode: .inline)
 	}
 
 	var footer: some View {

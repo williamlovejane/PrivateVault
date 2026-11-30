@@ -18,6 +18,9 @@ struct ContentView: View {
 	@EnvironmentObject private var settings: UserSettings
 	@EnvironmentObject private var passcodeManager: PasscodeManager
 
+	/// When unlocked with the decoy passcode, show a completely data-free vault.
+	private var duressMode: Bool { passcodeManager.duressMode }
+
 	var body: some View {
 		if !passcodeManager.passcodeSet {
 			SetPasscodeView { newCode, newLength in
@@ -30,8 +33,13 @@ struct ContentView: View {
 			.transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing)))
 		} else {
 			NavigationView {
-				GalleryView(isLocked: $appState.isLocked)
+				if duressMode {
+					DuressGalleryView(isLocked: $appState.isLocked)
+				} else {
+					GalleryView(isLocked: $appState.isLocked)
+				}
 			}
+			.id(duressMode) // rebuild the whole stack when entering/leaving duress mode
 			.navigationViewStyle(StackNavigationViewStyle())
 			.transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing)))
 			.overlay(
@@ -43,7 +51,11 @@ struct ContentView: View {
 				}
 			)
 			.onChange(of: scenePhase) { _, phase in
-				if [.inactive, .background].contains(phase) {
+				// Only lock when the app actually goes to the background. Presenting
+				// a system sheet (file importer, photo picker, camera…) briefly makes
+				// the scene .inactive; locking there dismisses the sheet and bounces
+				// back to the passcode screen.
+				if phase == .background {
 					appState.isLocked = true
 				}
 			}

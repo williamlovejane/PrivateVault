@@ -7,12 +7,24 @@
 
 import Application
 import SwiftUI
+import UIKit
 
 @main
 struct PrivateVaultApp: App {
+	@UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
 	var body: some Scene {
 		WindowGroup {
 			Application()
 		}
+	}
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+	func application(
+		_ application: UIApplication,
+		supportedInterfaceOrientationsFor window: UIWindow?
+	) -> UIInterfaceOrientationMask {
+		VideoOrientationController.shared.supportedOrientations
 	}
 }

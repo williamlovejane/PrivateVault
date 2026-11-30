@@ -85,9 +85,13 @@ struct GalleryView: View {
 			persistenceController.receiveItems(items, folder: appState.currentFolder)
 			pickedPhotos = []
 		}
-		.fileImporter(isPresented: $showFileImporter, allowedContentTypes: .supportedTypes, allowsMultipleSelection: true) { result in
-			guard case let .success(urls) = result else { return }
-			persistenceController.receiveURLs(urls, folder: appState.currentFolder)
+		.sheet(isPresented: $showFileImporter) {
+			DocumentPicker(allowedContentTypes: .supportedTypes, allowsMultipleSelection: true) { urls in
+				showFileImporter = false
+				persistenceController.receiveURLs(urls, folder: appState.currentFolder)
+			} onCancel: {
+				showFileImporter = false
+			}
 		}
 		.onChange(of: isLocked) { _, isLocked in
 			guard isLocked else { return }

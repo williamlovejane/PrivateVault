@@ -46,16 +46,22 @@ public class PersistenceManager: ObservableObject {
 	public convenience init(usage: Usage) {
 		switch usage {
 		case .main:
-			self.init(modelName: "Model", model: Self.model, cloudKitIdentifier: Self.cloudKitIdentifier, baseUrl: .container, inMemory: false)
+			// Local/sideloaded builds have no CloudKit/iCloud entitlement. Use a plain
+			// local Core Data store so the app can launch without iCloud access.
+			self.init(modelName: "Model", model: Self.model, baseUrl: .container, inMemory: false)
 		case .preview:
 			self.init(modelName: "Model", model: Self.model, inMemory: true)
 		case .importExtension:
 			self.init(modelName: "Model", model: Self.model, baseUrl: .container)
-			operationQueue.maxConcurrentOperationCount = 1
 		case .screenshots:
 			self.init(modelName: "Model", model: Self.model, baseUrl: Bundle.main.bundleURL)
 		}
-		
+
+		// Import one file at a time. Each import reads the whole file into memory
+		// and Core Data only flushes external blobs on save; running several large
+		// videos concurrently causes a memory spike and gets the app killed.
+		operationQueue.maxConcurrentOperationCount = 1
+
 		combine()
 	}
 	
@@ -119,7 +125,10 @@ public class PersistenceManager: ObservableObject {
 	}
 	
 	public func addOperation(block: @escaping (@escaping () -> Void) -> Void) {
-		let operation = AsynchronousOperation(block: block)
+		let operation = AsynchronousOperation { complete in
+			// Drain temporary CGImage/UIImage allocations from each import.
+			autoreleasepool { block(complete) }
+		}
 		operationQueue.addOperation(operation)
 	}
 	

@@ -33,6 +33,7 @@ public struct LockView: View {
 	var maxDigits: Int { passcodeManager.passcode.count }
 	var codeIsFullyEntered: Bool { code.count == maxDigits }
 	var codeIsCorrect: Bool { code == passcodeManager.passcode }
+	var codeIsDecoy: Bool { passcodeManager.decoyPasscodeSet && code == passcodeManager.decoyPasscode }
 	var remainingAttempts: Int {
 		if lockoutManager.isLockedOut { return 0 }
 		return settings.maxAttempts - attempts
@@ -93,6 +94,8 @@ public struct LockView: View {
 			withAnimation {
 				if codeIsCorrect {
 					allowEntry()
+				} else if codeIsDecoy {
+					allowEntryDuress()
 				} else {
 					rejectEntry()
 				}
@@ -112,6 +115,17 @@ public struct LockView: View {
 	}
 
 	func allowEntry() {
+		passcodeManager.duressMode = false
+		finishEntry()
+	}
+
+	/// Enter with the decoy passcode — shows an empty vault.
+	func allowEntryDuress() {
+		passcodeManager.duressMode = true
+		finishEntry()
+	}
+
+	private func finishEntry() {
 		codeState = .correct
 		code = Array(repeating: "●", count: passcodeManager.passcodeLength).joined()
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -121,7 +135,7 @@ public struct LockView: View {
 			}
 		}
 	}
-
+	
 	func rejectEntry() {
 		attempts += 1
 		codeState = .incorrect
