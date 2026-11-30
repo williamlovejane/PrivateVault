@@ -21,6 +21,7 @@ public struct SettingsView: View {
 	@State var resetPasscode: Bool = false
 	@State var setDecoyPasscode: Bool = false
 	@State var showDecoyConflict: Bool = false
+	@State var showBrowser = false
 	let version = "1.0"
 	
 	public init() {}
@@ -104,6 +105,14 @@ public struct SettingsView: View {
 					Toggle(isOn: $settings.hapticFeedback) {
 						Text("Haptic Feedback")
 					}
+					Button {
+						showBrowser = true
+					} label: {
+						HStack {
+							Label("Web Browser", systemImage: "globe")
+							Spacer()
+						}
+					}
 					NavigationLink(destination: StorageInspectorView()) {
 						HStack {
 							Label("Storage & Files", systemImage: "internaldrive")
@@ -139,6 +148,9 @@ public struct SettingsView: View {
 				ToolbarItem(placement: .cancellationAction) {
 					ModalDismissButton(dismiss)
 				}
+			}
+			.fullScreenCover(isPresented: $showBrowser) {
+				BrowserView()
 			}
 		}
 	}

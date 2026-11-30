@@ -11,6 +11,7 @@ import ItemViews
 import Middleware
 import Persistence
 import PhotosUI
+import Settings
 import Shared
 import SwiftUI
 
@@ -33,6 +34,7 @@ struct GalleryView: View {
 	@State var multipleSelection = false
 	@State var selectedItems: Set<StoredItem> = []
 	@State var currentSheet: SheetItem?
+	@State var showBrowser = false
 	@State var currentAlert: AlertItem?
 	@State var previewSelection: PreviewSelection?
 	@State var itemBeingDeleted: StoredItem?
@@ -71,6 +73,9 @@ struct GalleryView: View {
 				}
 			}
 			.sheet(item: $currentSheet, content: sheetFor)
+			.fullScreenCover(isPresented: $showBrowser) {
+				BrowserView()
+			}
 			processingView
 		}
 		.navigationTitle("Vault")
@@ -99,6 +104,7 @@ struct GalleryView: View {
 			showPermissionAlert = false
 			showPhotosPicker = false
 			showFileImporter = false
+			showBrowser = false
 			currentSheet = nil
 			previewSelection = nil
 			itemBeingDeleted = nil

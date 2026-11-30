@@ -12,6 +12,11 @@ extension GalleryView {
 	var leadingButtons: some ToolbarContent {
 		ToolbarItemGroup(placement: .navigationBarLeading) {
 			Button {
+				showBrowser = true
+			} label: {
+				Image(systemName: "globe")
+			}
+			Button {
 				currentSheet = .settings
 			} label: {
 				Image(systemName: "gearshape")
