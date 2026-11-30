@@ -68,6 +68,7 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 
 	private let panRecognizer = UIPanGestureRecognizer()
 	private let tapRecognizer = UITapGestureRecognizer()
+	private let playlistTransitionDelegate = PlaylistTransitionDelegate()
 
 	private enum GestureMode { case none, volume, brightness, seek }
 	private var gestureMode: GestureMode = .none
@@ -385,14 +386,18 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 		}
 		let view = VideoPlaylistView(
 			entries: entries,
-			selected: currentIndex
-		) { [weak self] index in
-			guard let self = self else { return }
-			self.dismiss(animated: true) { self.selectItem(at: index) }
-		}
+			selected: currentIndex,
+			onSelect: { [weak self] index in
+				guard let self = self else { return }
+				self.dismiss(animated: true) { self.selectItem(at: index) }
+			},
+			onDismiss: { [weak self] in
+				self?.dismiss(animated: true)
+			}
+		)
 		let hosting = UIHostingController(rootView: view)
-		hosting.modalPresentationStyle = .formSheet
-		hosting.preferredContentSize = CGSize(width: 500, height: 600)
+		hosting.modalPresentationStyle = .custom
+		hosting.transitioningDelegate = playlistTransitionDelegate
 		present(hosting, animated: true)
 	}
 
@@ -504,46 +509,134 @@ private struct VideoPlaylistView: View {
 	let entries: [VideoPlaylistEntry]
 	let selected: Int
 	let onSelect: (Int) -> Void
+	let onDismiss: () -> Void
 
 	var body: some View {
-		List(entries.indices, id: \.self) { index in
-			Button {
-				onSelect(index)
-			} label: {
-				HStack(spacing: 12) {
-					Group {
-						if let image = entries[index].image {
-							Image(uiImage: image)
-								.resizable()
-								.aspectRatio(contentMode: .fill)
-						} else {
-							Image(systemName: "video.fill")
-								.foregroundColor(.secondary)
-								.font(.title3)
+		NavigationView {
+			List(entries.indices, id: \.self) { index in
+				Button {
+					onSelect(index)
+				} label: {
+					HStack(spacing: 12) {
+						Group {
+							if let image = entries[index].image {
+								Image(uiImage: image)
+									.resizable()
+									.aspectRatio(contentMode: .fill)
+							} else {
+								Image(systemName: "video.fill")
+									.foregroundColor(.secondary)
+									.font(.title3)
+							}
 						}
-					}
-					.frame(width: 68, height: 44)
-					.clipped()
-					.cornerRadius(5)
+						.frame(width: 68, height: 44)
+						.clipped()
+						.cornerRadius(5)
 
-					VStack(alignment: .leading, spacing: 2) {
-						Text(entries[index].title)
-							.lineLimit(1)
+						VStack(alignment: .leading, spacing: 2) {
+							Text(entries[index].title)
+								.lineLimit(1)
+							if index == selected {
+								Text("Now Playing")
+									.font(.caption)
+									.foregroundColor(.blue)
+							}
+						}
+						Spacer(minLength: 4)
 						if index == selected {
-							Text("Now Playing")
-								.font(.caption)
+							Image(systemName: "checkmark.circle.fill")
 								.foregroundColor(.blue)
 						}
 					}
-					Spacer(minLength: 4)
-					if index == selected {
-						Image(systemName: "checkmark.circle.fill")
-							.foregroundColor(.blue)
-					}
+					.padding(.vertical, 2)
 				}
-				.padding(.vertical, 2)
 			}
+			.navigationTitle("Videos")
+			.navigationBarItems(trailing: Button("Done") { onDismiss() })
 		}
-		.navigationTitle("Videos")
+		.navigationViewStyle(.stack)
 	}
+}
+
+// MARK: - Playlist presentation
+
+private final class PlaylistTransitionDelegate: NSObject, UIViewControllerTransitioningDelegate {
+	func presentationController(
+		forPresented presented: UIViewController,
+		presenting: UIViewController?,
+		source _: UIViewController
+	) -> UIPresentationController? {
+		PlaylistPresentationController(
+			presentedViewController: presented,
+			presenting: presenting
+		)
+	}
+
+	func adaptivePresentationStyle(
+		for controller: UIPresentationController,
+		traitCollection: UITraitCollection
+	) -> UIModalPresentationStyle { .none }
+}
+
+private final class PlaylistPresentationController: UIPresentationController {
+	private let dimmingView = UIView()
+
+	override init(presentedViewController: UIViewController, presenting presentingViewController: UIViewController?) {
+		super.init(presentedViewController: presentedViewController, presenting: presentingViewController)
+		dimmingView.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+		let tap = UITapGestureRecognizer(target: self, action: #selector(dismissPresented))
+		dimmingView.addGestureRecognizer(tap)
+	}
+
+	@objc private func dismissPresented() {
+		presentingViewController.dismiss(animated: true)
+	}
+
+	// Leave a tap-to-close strip on the right in both orientations.
+	override var frameOfPresentedViewInContainerView: CGRect {
+		guard let bounds = containerView?.bounds else { return .zero }
+		let width = min(max(bounds.width * 0.45, 280), 400)
+		return CGRect(x: 0, y: 0, width: width, height: bounds.height)
+	}
+
+	override func presentationTransitionWillBegin() {
+		guard let container = containerView else { return }
+		dimmingView.frame = container.bounds
+		dimmingView.alpha = 0
+		container.insertSubview(dimmingView, at: 0)
+		presentedViewController.view.frame = frameOfPresentedViewInContainerView
+		presentedViewController.view.layer.shadowColor = UIColor.black.cgColor
+		presentedViewController.view.layer.shadowOpacity = 0.4
+		presentedViewController.view.layer.shadowRadius = 12
+
+		if let coordinator = presentedViewController.transitionCoordinator {
+			coordinator.animate(alongsideTransition: { _ in self.dimmingView.alpha = 1 })
+		} else {
+			dimmingView.alpha = 1
+		}
+	}
+
+	override func presentationTransitionDidEnd(_ completed: Bool) {
+		if !completed { dimmingView.removeFromSuperview() }
+	}
+
+	override func dismissalTransitionWillBegin() {
+		if let coordinator = presentedViewController.transitionCoordinator {
+			coordinator.animate(alongsideTransition: { _ in self.dimmingView.alpha = 0 })
+		} else {
+			dimmingView.alpha = 0
+		}
+	}
+
+	override func dismissalTransitionDidEnd(_ completed: Bool) {
+		if completed { dimmingView.removeFromSuperview() }
+	}
+
+	override func containerViewWillLayoutSubviews() {
+		super.containerViewWillLayoutSubviews()
+		dimmingView.frame = containerView?.bounds ?? .zero
+		presentedViewController.view.frame = frameOfPresentedViewInContainerView
+	}
+
+	override var shouldPresentInFullscreen: Bool { true }
 }
