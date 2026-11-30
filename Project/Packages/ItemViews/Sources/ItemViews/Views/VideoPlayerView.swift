@@ -370,8 +370,21 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 	}
 
 	@objc private func showList() {
+		let entries = items.map { item -> VideoPlaylistEntry in
+			let base = (item.name ?? "")
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			let ext = item.fileExtension ?? ""
+			let title: String
+			if base.isEmpty || base.caseInsensitiveCompare("data") == .orderedSame {
+				title = ext.isEmpty ? "Video" : "Video.\(ext)"
+			} else {
+				title = ext.isEmpty ? base : "\(base).\(ext)"
+			}
+			let thumbnail = item.previewData.flatMap { UIImage(data: $0) }
+			return VideoPlaylistEntry(title: title, image: thumbnail)
+		}
 		let view = VideoPlaylistView(
-			names: items.map { $0.name ?? "Untitled" },
+			entries: entries,
 			selected: currentIndex
 		) { [weak self] index in
 			guard let self = self else { return }
@@ -482,22 +495,53 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 	}
 }
 
+private struct VideoPlaylistEntry {
+	let title: String
+	let image: UIImage?
+}
+
 private struct VideoPlaylistView: View {
-	let names: [String]
+	let entries: [VideoPlaylistEntry]
 	let selected: Int
 	let onSelect: (Int) -> Void
 
 	var body: some View {
-		List(names.indices, id: \.self) { index in
+		List(entries.indices, id: \.self) { index in
 			Button {
 				onSelect(index)
 			} label: {
-				HStack(spacing: 10) {
-					Image(systemName: index == selected ? "checkmark.circle.fill" : "play.circle")
-						.foregroundColor(index == selected ? .blue : .secondary)
-					Text(names[index])
-						.lineLimit(1)
+				HStack(spacing: 12) {
+					Group {
+						if let image = entries[index].image {
+							Image(uiImage: image)
+								.resizable()
+								.aspectRatio(contentMode: .fill)
+						} else {
+							Image(systemName: "video.fill")
+								.foregroundColor(.secondary)
+								.font(.title3)
+						}
+					}
+					.frame(width: 68, height: 44)
+					.clipped()
+					.cornerRadius(5)
+
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entries[index].title)
+							.lineLimit(1)
+						if index == selected {
+							Text("Now Playing")
+								.font(.caption)
+								.foregroundColor(.blue)
+						}
+					}
+					Spacer(minLength: 4)
+					if index == selected {
+						Image(systemName: "checkmark.circle.fill")
+							.foregroundColor(.blue)
+					}
 				}
+				.padding(.vertical, 2)
 			}
 		}
 		.navigationTitle("Videos")
