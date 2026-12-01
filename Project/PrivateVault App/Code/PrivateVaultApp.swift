@@ -6,12 +6,17 @@
 //
 
 import Application
+import Middleware
 import SwiftUI
 import UIKit
 
 @main
 struct PrivateVaultApp: App {
 	@UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+	init() {
+		LanguageManager.install()
+	}
 
 	var body: some Scene {
 		WindowGroup {

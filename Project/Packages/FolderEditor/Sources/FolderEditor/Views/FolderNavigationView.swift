@@ -19,7 +19,6 @@ public struct FolderNavigationView: View {
 	public var body: some View {
 		ScrollView(.horizontal) {
 			HStack(spacing: 8) {
-				homeButton
 				ForEach(viewModel.intermediaryFolders) { folder in
 					FolderView(folder: folder) {
 						appState.currentFolder = folder
@@ -38,8 +37,7 @@ public struct FolderNavigationView: View {
 }
 
 private extension FolderNavigationView {
-	struct FolderView: View {
-		let folder: Folder
+	struct FolderView: View {		let folder: Folder
 		let action: (() -> Void)?
 		var body: some View {
 			HStack(spacing: 4) {
@@ -61,17 +59,6 @@ private extension FolderNavigationView {
 			Text(folder.name ?? "")
 				.font(.subheadline)
 				.bold()
-		}
-	}
-}
-
-private extension FolderNavigationView {
-	var homeButton: some View {
-		Button {
-			appState.currentFolder = nil
-		} label: {
-			Image(systemName: "house.fill")
-				.font(.title2)
 		}
 	}
 }

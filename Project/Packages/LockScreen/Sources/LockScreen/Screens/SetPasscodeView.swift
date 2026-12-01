@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 21/2/21.
 //
 
+import Shared
 import SharedUI
 import SwiftUI
 
@@ -26,57 +27,71 @@ public struct SetPasscodeView: View {
 	let newCode: (String, Int) -> Void
 	let title: String
 	let fixedLength: Bool
-	
-	public init(code: String = "", codeLength: Int = 4, title: String = "Create your Passcode", fixedLength: Bool = false, newCode: @escaping (String, Int) -> Void) {
+	public let cancelAction: (() -> Void)?
+
+	public init(code: String = "", codeLength: Int = 4, title: String = "Create your Passcode", fixedLength: Bool = false, newCode: @escaping (String, Int) -> Void, onCancel: (() -> Void)? = nil) {
 		self._code = State(initialValue: code)
 		self._codeLength = State(initialValue: codeLength)
 		self.title = title
 		self.fixedLength = fixedLength
 		self.newCode = newCode
+		self.cancelAction = onCancel
 	}
 	
 	public var body: some View {
 		ZStack {
-			Color(.systemBackground)
-			VStack(spacing: 25) {
-				VStack(spacing: 10) {
-					if enteredCode.isEmpty {
-						VStack {
-							Text(title)
-								.font(.title)
-							
-						}
-						.transition(.opacity.combined(with: .asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing))))
-					} else {
-						Text("Confirm your Passcode")
-							.font(.title)
-							.transition(.opacity.combined(with: .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))))
+			TelegramLockBackground()
+			VStack(spacing: 24) {
+				TelegramLockHeader(
+					title: enteredCode.isEmpty ? title : "Confirm your Passcode",
+					subtitle: enteredCode.isEmpty
+						? "Create a passcode to protect your files"
+						: "Re-enter the same passcode"
+				)
+				.id(enteredCode.isEmpty)
+				.transition(.opacity.combined(with: .asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing))))
+
+				if !fixedLength {
+					Picker(selection: $codeLengthIndex, label: Text("")) {
+						Text(L("4 Digits")).tag(0)
+						Text(L("6 Digits")).tag(1)
 					}
-					if !fixedLength {
-						Picker(selection: $codeLengthIndex, label: Text("")) {
-							Text("4 Digits").tag(0)
-							Text("6 Digits").tag(1)
-						}
-						.pickerStyle(SegmentedPickerStyle())
-						.opacity(enteredCode.isEmpty ? 1 : 0)
-					}
+					.pickerStyle(SegmentedPickerStyle())
+					.tint(TelegramLockTheme.accent)
+					.opacity(enteredCode.isEmpty ? 1 : 0)
 				}
+
 				InputDisplay(input: $code, codeLength: codeLength, textColor: textColor, displayColor: displayColor)
 				KeypadView(input: input, delete: delete) { Spacer() }
 					.disabled(waitingForAnimation)
-				Label("This password cannot be recovered, always keep a copy of your files elsewhere", systemImage: "exclamationmark.triangle.fill")
-					.font(.footnote)
-					.foregroundColor(.red)
-					.fixedSize(horizontal: false, vertical: true)
+
+			Label(L("This password cannot be recovered, always keep a copy of your files elsewhere"), systemImage: "exclamationmark.triangle.fill")
+				.font(.footnote)
+				.foregroundColor(.white)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(12)
+				.lockGlass(TelegramLockTheme.danger, in: RoundedRectangle(cornerRadius: 14, style: .continuous), interactive: false)
 			}
-			.frame(maxWidth: 280)
+			.frame(maxWidth: 320)
 			.scaledForSmallScreen(cutoff: 667, scale: 0.9)
 			.scaledForSmallScreen(cutoff: 640, scale: 0.8)
 		}
+		.overlay(alignment: .topLeading) {
+			if let cancelAction {
+				Button(action: cancelAction) {
+				Image(systemName: "xmark")
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(.white)
+					.frame(width: 38, height: 38)
+					.lockGlass(Color.white.opacity(0.25), in: Circle(), interactive: false)
+				}
+				.padding(20)
+			}
+		}
 		.alert(isPresented: $showMismatchAlert) {
-			Alert(title: Text("Try Again!"),
-			      message: Text("Make sure your passcodes match."),
-			      dismissButton: .default(Text("Ok!")))
+			Alert(title: Text(L("Try Again!")),
+			      message: Text(L("Make sure your passcodes match.")),
+			      dismissButton: .default(Text(L("Ok!"))))
 		}
 		.onChange(of: codeLengthIndex) { _, index in
 			withAnimation {
@@ -90,7 +105,7 @@ public struct SetPasscodeView: View {
 		switch codeState {
 		case .match: return .green
 		case .mismatch: return .red
-		case _: return .primary
+		case _: return .white
 		}
 	}
 

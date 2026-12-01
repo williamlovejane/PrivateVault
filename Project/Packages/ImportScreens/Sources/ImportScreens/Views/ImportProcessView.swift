@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 26/2/21.
 //
 
+import Shared
 import SwiftUI
 
 public struct ImportProcessView: View {
@@ -12,7 +13,7 @@ public struct ImportProcessView: View {
 	
 	public var body: some View {
 		HStack {
-			Text("Processing...")
+			Text(L("Processing..."))
 				.font(.headline)
 		}
 		.padding()

@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 21/2/21.
 //
 
+import Shared
 import SwiftUI
 import ToolKit
 
@@ -20,10 +21,10 @@ public struct AboutView: View {
 						.frame(width: 120, height: 120)
 						.clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
 					VStack(alignment: .leading, spacing: 8) {
-						Text("Private Vault")
+						Text(L("Private Vault"))
 							.bold()
 							.font(.title)
-						Text("Version \(Bundle.main.version.numberString)")
+						Text(String(format: L("Version %@"), Bundle.main.version.numberString))
 							.font(.subheadline)
 					}
 					.padding(.top, 10)
@@ -56,7 +57,7 @@ public struct AboutView: View {
 				.padding()
 			}
 		}
-		.navigationTitle("About")
+		.navigationTitle(L("About"))
 	}
 }
 

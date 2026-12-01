@@ -16,6 +16,7 @@ BUNDLE_ID="${1:-}"
 TEAM_ID="${2:-}"
 # Absolute path: the packaging step changes into $BUILD_DIR/ipa-staging before
 # zipping, so relative paths like "../build/..." would resolve one level too deep.
+mkdir -p "$(dirname "$0")/../build"
 BUILD_DIR="$(cd "$(dirname "$0")/../build" && pwd)"
 
 # 沙箱环境所需开关（见 build-local.sh 说明）
@@ -55,11 +56,12 @@ xcodebuild archive \
 
 echo ">>> 封装 IPA ..."
 APP="$ARCHIVE/Products/Applications/PrivateVault.app"
-STAGING="$BUILD_DIR/ipa-staging"
-rm -rf "$STAGING" && mkdir -p "$STAGING/Payload"
+STAGING="$(mktemp -d "$BUILD_DIR/ipa-staging.XXXXXX")"
+TMP_IPA="$BUILD_DIR/.PrivateVault-$ARCHIVE_SUFFIX.tmp.ipa"
+mkdir -p "$STAGING/Payload"
 cp -R "$APP" "$STAGING/Payload/"
-(cd "$STAGING" && zip -q -r "$IPA" Payload -x '*.DS_Store')
-rm -rf "$STAGING"
+(cd "$STAGING" && zip -q -r "$TMP_IPA" Payload -x '*.DS_Store')
+mv -f "$TMP_IPA" "$IPA"
 
 echo ">>> 完成: $IPA"
 ls -lh "$IPA"

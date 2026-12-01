@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 20/2/21.
 //
 
+import Shared
 import ItemViews
 import Middleware
 import Persistence
@@ -20,13 +21,6 @@ public struct GalleryGridCell: View {
 	@ObservedObject var item: StoredItem
 	@EnvironmentObject private var settings: UserSettings
 
-	static let dateFormatter: DateFormatter = {
-		let formatter = DateFormatter()
-		formatter.dateStyle = .short
-		formatter.timeStyle = .short
-		return formatter
-	}()
-	
 	let selection: Selection
 
 	init(item: StoredItem, selection: Selection) {
@@ -35,11 +29,13 @@ public struct GalleryGridCell: View {
 	}
 	
 	public var body: some View {
-		VStack(alignment: .leading) {
+		VStack(alignment: .leading, spacing: 0) {
 			ZStack(alignment: .topTrailing) {
 			Color.clear.aspectRatio(1, contentMode: .fill)
 				.overlay(
 					ItemPreview(item: item)
+						.padding(GalleryIconMetrics.inset)
+						.scaleEffect(CGFloat(settings.iconSize))
 				)
 				.clipped()
 				ItemSelectionView(selected: selection == .selected)
@@ -47,31 +43,15 @@ public struct GalleryGridCell: View {
 					.opacity(selection == .disabled ? 0 : 1)
 			}
 			if settings.showDetails {
-				VStack(alignment: .leading, spacing: 4) {
-					Text(item.name ?? "Untitled")
-						.font(.headline)
-						.lineLimit(1)
-						.foregroundColor(.primary)
-					Group {
-						if let date = item.timestamp {
-							Text(date, formatter: GalleryGridCell.dateFormatter)
-						} else {
-							Text("No Date")
-						}
-					}
-					.font(.caption)
+				// Details mode shows the name only — date and tags were removed.
+				// Folders use the exact same text style so both line up.
+				Text(item.name ?? L("Untitled"))
+					.font(.headline)
 					.lineLimit(1)
-					.foregroundColor(Color(.secondaryLabel))
-					HStack(spacing: 0) {
-						Image(systemName: "tag")
-							.padding(.trailing, 2)
-						Text(item.tagsText)
-							.lineLimit(1)
-					}
-					.font(.caption2)
-					.foregroundColor(Color(.secondaryLabel))
-				}
-				.padding([.horizontal, .bottom], 5)
+					.foregroundColor(.primary)
+					.multilineTextAlignment(.center)
+					.frame(maxWidth: .infinity, alignment: .center)
+					.padding([.horizontal, .bottom], 5)
 			}
 		}
 		.background(Color(.systemBackground))

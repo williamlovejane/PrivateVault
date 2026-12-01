@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 14/3/21.
 //
 
+import Shared
 import SwiftUI
 import UIToolKit
 
@@ -41,7 +42,7 @@ public struct SettingsLicenseView: View {
 				.extendHorizontally()
 				.padding()
 		}
-		.navigationBarTitle("License", displayMode: .inline)
+		.navigationBarTitle(L("License"), displayMode: .inline)
 	}
 }
 

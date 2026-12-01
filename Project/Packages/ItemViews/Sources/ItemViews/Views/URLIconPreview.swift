@@ -15,17 +15,31 @@ public struct URLIconPreview: View {
 	}
 	
 	public var body: some View {
-		ZStack(alignment: .bottomLeading) {
-			image
-				.resizable()
-				.aspectRatio(contentMode: .fit)
-			Image(systemName: "link")
-				.font(.system(size: 14, weight: .bold))
-				.foregroundColor(.primary)
-				.frame(width: 30, height: 30)
-				.background(Color(.systemBackground))
-				.clipShape(Circle())
-				.padding(4)
+		GeometryReader { proxy in
+			let side = min(proxy.size.width, proxy.size.height)
+			ZStack(alignment: .bottomLeading) {
+				// Transparent PNG icons show the same background as the gallery
+				// cell instead of being composited onto white.
+				Color(.systemBackground)
+				// Website icons always cover the whole square area so they look
+				// the same size as file and folder icons.
+				image
+					.resizable()
+					.aspectRatio(contentMode: .fill)
+					.frame(width: proxy.size.width, height: proxy.size.height)
+					.clipped()
+				// The link badge is sized relative to the icon so it stays
+				// proportionate in both the grid and the (small) list rows.
+				if side >= 60 {
+					Image(systemName: "link")
+						.font(.system(size: side * 0.11, weight: .bold))
+						.foregroundColor(.primary)
+						.frame(width: side * 0.24, height: side * 0.24)
+						.background(Color(.systemBackground))
+						.clipShape(Circle())
+						.padding(side * 0.03)
+				}
+			}
 		}
 	}
 }

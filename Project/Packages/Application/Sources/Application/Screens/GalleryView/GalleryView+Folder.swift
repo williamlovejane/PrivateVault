@@ -5,6 +5,7 @@
 //  Created by Elena Meneghini on 11/08/2021.
 //
 
+import Shared
 import Persistence
 import SwiftUI
 
@@ -14,20 +15,20 @@ extension GalleryView {
 			Button {
 				currentSheet = .editFolder(folder)
 			} label: {
-				Text("Edit")
+				Text(L("Edit"))
 				Image(systemName: "square.and.pencil")
 			}
 			Button {
 				currentSheet = .folderSelection(folder)
 			} label: {
-				Text("Move")
+				Text(L("Move"))
 				Image(systemName: "folder.badge.plus")
 			}
 			Divider()
 			Button {
 				currentAlert = .deleteFolderConfirmation(folder)
 			} label: {
-				Text("Delete")
+				Text(L("Delete"))
 				Image(systemName: "trash")
 			}
 		}

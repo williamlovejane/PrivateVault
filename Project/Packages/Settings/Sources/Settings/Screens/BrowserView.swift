@@ -3,6 +3,7 @@
 //  PrivateVault
 //
 
+import Shared
 import SwiftUI
 import WebKit
 
@@ -29,8 +30,52 @@ public struct BrowserView: View {
 		ZStack(alignment: .top) {
 			VStack(spacing: 0) {
 				topBar
-				WebViewHost(webView: store.currentWebView)
-					.frame(maxWidth: .infinity, maxHeight: .infinity)
+				// Visible progress so a slow page never looks like "nothing
+				// happened". Thin bar, collapses when idle.
+				if store.isLoading {
+					ProgressView(value: store.progress)
+						.progressViewStyle(.linear)
+						.tint(.accentColor)
+						.frame(height: 2)
+						.transition(.opacity)
+				}
+				ZStack {
+					WebViewHost(webView: store.currentWebView)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+					// A failed navigation used to leave a silent white page.
+					// Show an explicit, readable failure state with the exact
+					// address and a reload button so the cause is never hidden.
+					if let error = store.lastError {
+						VStack(spacing: 14) {
+							Image(systemName: "wifi.exclamationmark")
+								.font(.system(size: 40))
+								.foregroundColor(.secondary)
+							Text(L("Page failed to load"))
+								.font(.headline)
+							Text(error)
+								.font(.footnote)
+								.foregroundColor(.secondary)
+								.multilineTextAlignment(.center)
+							if store.currentTab.urlString != "about:blank" {
+								Text(store.currentTab.urlString)
+									.font(.caption2)
+									.foregroundColor(.secondary)
+									.textSelection(.enabled)
+									.multilineTextAlignment(.center)
+							}
+							Button {
+								store.reloadOrStop()
+							} label: {
+								Label(L("Retry"), systemImage: "arrow.clockwise")
+							}
+							.buttonStyle(.borderedProminent)
+						}
+						.padding()
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+						.background(Color(.systemBackground))
+					}
+				}
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				bottomBar
 			}
 
@@ -113,30 +158,30 @@ public struct BrowserView: View {
 				Button {
 					store.newTab()
 				} label: {
-					Label("New Tab", systemImage: "plus")
+					Label(L("New Tab"), systemImage: "plus")
 				}
 				Button {
 					showShare = true
 				} label: {
-					Label("Share", systemImage: "square.and.arrow.up")
+					Label(L("Share"), systemImage: "square.and.arrow.up")
 				}
 				Button {
 					showHistory = true
 				} label: {
-					Label("History", systemImage: "clock.arrow.circlepath")
+					Label(L("History"), systemImage: "clock.arrow.circlepath")
 				}
 				if !store.history.isEmpty {
 					Button(role: .destructive) {
 						store.clearHistory()
 					} label: {
-						Label("Clear History", systemImage: "trash")
+						Label(L("Clear History"), systemImage: "trash")
 					}
 				}
 				Divider()
 				Button {
 					onExit()
 				} label: {
-					Label("Back to Vault", systemImage: "folder.fill")
+					Label(L("Back to Vault"), systemImage: "folder.fill")
 				}
 			} label: {
 				Image(systemName: "ellipsis.circle")
@@ -203,6 +248,9 @@ public struct BrowserView: View {
 		guard value != "about:blank", let url = URL(string: value), let host = url.host else {
 			return value == "about:blank" ? "Search or enter website name" : value
 		}
+		// Keep the port visible: LAN services usually live on a non-standard
+		// port, and hiding it made the address look like a bare host.
+		if let port = url.port { return "\(host):\(port)" }
 		return host
 	}
 	
@@ -265,7 +313,7 @@ private struct AddressEditView: View {
 							.foregroundColor(.accentColor)
 					}
 				}
-				Button("Cancel") { cancel() }
+				Button(L("Cancel")) { cancel() }
 					.foregroundColor(.accentColor)
 			}
 			.padding()
@@ -286,7 +334,7 @@ private struct AddressEditView: View {
 					Button {
 						submit(text)
 					} label: {
-						Label("Search \"\(text)\"", systemImage: "magnifyingglass")
+						Label(String(format: L("Search \"%@\""), text), systemImage: "magnifyingglass")
 					}
 					if !suggestions.isEmpty {
 						Section("History") {
@@ -325,50 +373,6 @@ private struct AddressEditView: View {
 						.foregroundColor(.secondary)
 						.lineLimit(1)
 				}
-			}
-		}
-	}
-}
-
-// MARK: - Web view hosting
-
-private struct WebViewHost: UIViewRepresentable {
-	let webView: WKWebView
-	
-	func makeCoordinator() -> Coordinator { Coordinator() }
-	
-	func makeUIView(context: Context) -> UIView {
-		let host = UIView()
-		host.backgroundColor = .systemBackground
-		context.coordinator.attach(webView, to: host)
-		return host
-	}
-	
-	func updateUIView(_ uiView: UIView, context: Context) {
-		context.coordinator.attach(webView, to: uiView)
-	}
-	
-	final class Coordinator: NSObject {
-		weak var attached: WKWebView?
-		
-		func attach(_ webView: WKWebView, to host: UIView) {
-			guard attached !== webView else { return }
-			attached?.removeFromSuperview()
-			if webView.scrollView.refreshControl == nil {
-				let control = UIRefreshControl()
-				control.addTarget(self, action: #selector(refresh(_:)), for: .valueChanged)
-				webView.scrollView.refreshControl = control
-			}
-			webView.frame = host.bounds
-			webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-			host.addSubview(webView)
-			attached = webView
-		}
-		
-		@objc func refresh(_ control: UIRefreshControl) {
-			attached?.reload()
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-				control.endRefreshing()
 			}
 		}
 	}
@@ -416,12 +420,21 @@ private final class BrowserStore: ObservableObject {
 	@Published private(set) var history: [BrowserHistoryItem]
 	@Published private(set) var snapshots: [UUID: UIImage] = [:]
 	@Published var isLoading = false
+	@Published var progress: Double = 0
 	@Published var canGoBack = false
 	@Published var canGoForward = false
+	@Published var lastError: String?
 	
 	private static let storageKey = "privateVault.browser.state.v1"
 	private let defaults = UserDefaults.standard
 	private var webViews: [UUID: WKWebView] = [:]
+	/// `WKWebView.navigationDelegate` / `uiDelegate` are **weak**, so a locally
+	/// created delegate would be deallocated as soon as `webView(for:)` returns
+	/// and every callback (didStart/didFinish/didFail/HTTP status) would be
+	/// silently dropped. That was why the browser looked completely
+	/// unresponsive and never showed an error. Keep them alive here.
+	private var delegates: [UUID: BrowserWebViewDelegate] = [:]
+	private var progressObservations: [UUID: NSKeyValueObservation] = [:]
 	
 	init() {
 		if let data = defaults.data(forKey: Self.storageKey),
@@ -447,7 +460,9 @@ private final class BrowserStore: ObservableObject {
 	}
 	
 	func webView(for id: UUID) -> WKWebView {
-		if let existing = webViews[id] { return existing }
+		// Only reuse a web view whose delegate is still alive; otherwise its
+		// callbacks are dead and the page would appear frozen.
+		if let existing = webViews[id], delegates[id] != nil { return existing }
 		
 		let tab = tabs.first(where: { $0.id == id }) ?? currentTab
 		let configuration = WKWebViewConfiguration()
@@ -457,6 +472,7 @@ private final class BrowserStore: ObservableObject {
 		let webView = WKWebView(frame: .zero, configuration: configuration)
 		webView.allowsBackForwardNavigationGestures = true
 		webView.allowsLinkPreview = true
+		WebViewDownloadBridge.install(on: webView)
 		
 		let delegate = BrowserWebViewDelegate()
 		delegate.store = self
@@ -470,6 +486,14 @@ private final class BrowserStore: ObservableObject {
 		}
 		
 		webViews[id] = webView
+		delegates[id] = delegate
+		progressObservations[id] = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
+			guard let self = self else { return }
+			DispatchQueue.main.async {
+				guard self.activeTabID == id else { return }
+				self.progress = view.estimatedProgress
+			}
+		}
 		return webView
 	}
 	
@@ -477,7 +501,13 @@ private final class BrowserStore: ObservableObject {
 		let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return }
 		
-		let url = Self.url(from: trimmed)
+		guard let url = Self.url(from: trimmed) else {
+			lastError = String(format: L("Unsupported address: %@"), trimmed)
+			isLoading = false
+			progress = 0
+			return
+		}
+		lastError = nil
 		let id = activeTabID
 		if let index = tabs.firstIndex(where: { $0.id == id }) {
 			tabs[index].urlString = url.absoluteString
@@ -505,20 +535,20 @@ private final class BrowserStore: ObservableObject {
 		save()
 	}
 
-	/// Opens a URL from outside the browser. Prefers switching to a tab that
-	/// already shows this site; otherwise reuses the current blank tab, and
-	/// only opens a new tab as a last resort.
+	/// Opens a URL from outside the browser. Always performs an explicit load:
+	/// a matching tab restored from a previous session may hold a failed/blank
+	/// web view, so merely selecting it would leave the user staring at an
+	/// empty page with no feedback.
 	func openURL(_ url: URL) {
-		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-		if let existing = tabs.first(where: { Self.normalizedURLString($0.urlString) == Self.normalizedURLString(url.absoluteString) }) {
-			selectTab(id: existing.id)
+		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+			lastError = "Unsupported URL: \(url.absoluteString)"
 			return
 		}
-		if currentTab.urlString == "about:blank" {
-			load(url.absoluteString)
-		} else {
-			openInNewTab(url)
+		lastError = nil
+		if let existing = tabs.first(where: { Self.normalizedURLString($0.urlString) == Self.normalizedURLString(url.absoluteString) }) {
+			selectTab(id: existing.id)
 		}
+		load(url.absoluteString)
 	}
 
 	/// Normalizes a URL string for comparison: lowercase scheme/host, drop the
@@ -568,6 +598,7 @@ private final class BrowserStore: ObservableObject {
 		
 		webViews[id]?.removeFromSuperview()
 		webViews[id] = nil
+		delegates[id] = nil
 		snapshots[id] = nil
 		if activeTabID == id {
 			isLoading = false
@@ -609,6 +640,7 @@ private final class BrowserStore: ObservableObject {
 	func beganLoading(in webView: WKWebView, id: UUID) {
 		guard id == activeTabID else { return }
 		isLoading = true
+		progress = 0
 		canGoBack = webView.canGoBack
 		canGoForward = webView.canGoForward
 	}
@@ -619,17 +651,27 @@ private final class BrowserStore: ObservableObject {
 	
 	func finished(url: URL?, title: String?, in webView: WKWebView, id: UUID, recordHistory: Bool) {
 		updateTab(id: id, url: url, title: title, webView: webView, recordHistory: recordHistory)
+		if id == activeTabID {
+			isLoading = false
+			progress = 1
+		}
 	}
 	
-	func failed(in webView: WKWebView, id: UUID) {
+	func failed(in webView: WKWebView, id: UUID, error: String? = nil) {
 		guard id == activeTabID else { return }
-		isLoading = webView.isLoading
+		isLoading = false
+		progress = 0
+		lastError = error
 		canGoBack = webView.canGoBack
 		canGoForward = webView.canGoForward
 	}
 	
 	private func updateTab(id: UUID, url: URL?, title: String?, webView: WKWebView, recordHistory: Bool) {
 		guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+		// Do NOT clear lastError here. didCommit/didFinish fire on every
+		// navigation, including ones that returned HTTP 401/404; clearing the
+		// error here made failure messages vanish before the user could read
+		// them. Errors are cleared when a new load starts (see load()).
 		if let url = url, url.absoluteString != "about:blank" {
 			tabs[index].urlString = url.absoluteString
 		}
@@ -675,17 +717,64 @@ private final class BrowserStore: ObservableObject {
 		return "New Tab"
 	}
 	
-	private static func url(from input: String) -> URL {
-		if input == "about:blank" {
-			return URL(string: input) ?? URL(string: "https://duckduckgo.com")!
+	/// Turns whatever the user typed into a loadable web URL.
+	///
+	/// Foundation cannot be trusted here: `URL(string: "192.168.1.10:8080")`
+	/// returns nil, and `URL(string: "localhost:8080")` yields scheme
+	/// `localhost` — feeding either to WKWebView produces no callback at all,
+	/// which looks exactly like "tapping does nothing". Local servers are also
+	/// plain HTTP far more often than HTTPS, so blanket-prefixing `https://`
+	/// silently broke LAN addresses (NAS, router, dev servers).
+	private static func url(from input: String) -> URL? {
+		let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return nil }
+		if trimmed == "about:blank" { return URL(string: "about:blank") }
+
+		if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased() {
+			if ["http", "https"].contains(scheme), url.host != nil {
+				return url
+			}
+			// Reject genuinely different schemes (mailto:, tel:, ftp:) instead
+			// of silently rewriting them into something meaningless.
+			let looksLikeHost = scheme.contains(".") || Int(scheme) != nil || scheme == "localhost"
+			if !["http", "https"].contains(scheme), !looksLikeHost {
+				return nil
+			}
 		}
-		if let url = URL(string: input), url.scheme != nil {
-			return url
+
+		// Bare host[:port][/path][?query].
+		if !trimmed.contains(" ") {
+			let scheme = preferredScheme(for: trimmed)
+			if let url = URL(string: "\(scheme)://\(trimmed)"), url.host != nil {
+				return url
+			}
 		}
-		if input.contains(".") && !input.contains(" ") {
-			return URL(string: "https://" + input) ?? searchURL(input)
+
+		return searchURL(trimmed)
+	}
+
+	/// Local/private hosts and non-standard ports are assumed to be plain HTTP,
+	/// which is the norm for NAS, routers and self-hosted services.
+	private static func preferredScheme(for input: String) -> String {
+		let hostPart = input.split(separator: "/", maxSplits: 1).first.map(String.init) ?? input
+		let comps = hostPart.split(separator: ":", maxSplits: 1)
+		let host = (comps.first.map(String.init) ?? "").lowercased()
+		let port = comps.count > 1 ? Int(comps[1]) : nil
+
+		if host == "localhost" || !host.contains(".") { return "http" }
+		let octets = host.split(separator: ".").compactMap { Int($0) }
+		if octets.count == 4 {
+			switch (octets[0], octets[1]) {
+			case (10, _), (127, _), (192, 168):
+				return "http"
+			case (172, let second) where (16 ... 31).contains(second):
+				return "http"
+			default:
+				break
+			}
 		}
-		return searchURL(input)
+		if let port = port, port != 80, port != 443 { return "http" }
+		return "https"
 	}
 	
 	private static func searchURL(_ query: String) -> URL {
@@ -711,14 +800,21 @@ private final class BrowserWebViewDelegate: NSObject, WKNavigationDelegate, WKUI
 	             for navigationAction: WKNavigationAction,
 	             windowFeatures: WKWindowFeatures) -> WKWebView? {
 		if let url = navigationAction.request.url {
-			_ = handleNewWindow(url)
+			_ = handleNewWindow(url, pageURL: webView.url)
 		}
 		return nil
 	}
 	
 	@discardableResult
-	private func handleNewWindow(_ url: URL) -> Bool {
+	private func handleNewWindow(_ url: URL, pageURL: URL? = nil) -> Bool {
 		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
+		if WebViewDownloadBridge.isDownloadURL(url) {
+			let downloadURL = WebViewDownloadBridge.authorizedURL(url, basedOn: pageURL)
+			DispatchQueue.main.async {
+				DownloadManager.shared.requestDownload(url: downloadURL)
+			}
+			return true
+		}
 		let now = Date().timeIntervalSinceReferenceDate
 		if lastHandledURL == url.absoluteString && now - lastHandledAt < 1.5 { return false }
 		lastHandledURL = url.absoluteString
@@ -727,6 +823,44 @@ private final class BrowserWebViewDelegate: NSObject, WKNavigationDelegate, WKUI
 		return true
 	}
 	
+	/// Redundant fallback for pages where the injected click bridge is not
+	/// available: catch navigation requests to download endpoints up front.
+	func webView(_ webView: WKWebView,
+	             decidePolicyFor navigationAction: WKNavigationAction,
+	             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+		if let url = navigationAction.request.url,
+		   WebViewDownloadBridge.isDownloadURL(url) {
+			let downloadURL = WebViewDownloadBridge.authorizedURL(url, basedOn: webView.url)
+			DispatchQueue.main.async {
+				DownloadManager.shared.requestDownload(url: downloadURL)
+			}
+			decisionHandler(.cancel)
+			return
+		}
+		decisionHandler(.allow)
+	}
+
+	/// Hand attachment responses to the app-owned download manager instead of
+	/// letting WKWebView try to render or discard them.
+	func webView(_ webView: WKWebView,
+	             decidePolicyFor navigationResponse: WKNavigationResponse,
+	             decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+		if let http = navigationResponse.response as? HTTPURLResponse,
+		   http.statusCode >= 400 {
+			let message = String(format: L("HTTP %lld failed"), http.statusCode)
+			DispatchQueue.main.async { self.store?.lastError = message }
+		}
+		if let download = DownloadDetector.download(from: navigationResponse.response) {
+			let url = WebViewDownloadBridge.authorizedURL(download.0, basedOn: webView.url)
+			DispatchQueue.main.async {
+				DownloadManager.shared.requestDownload(url: url, fileName: download.1)
+			}
+			decisionHandler(.cancel)
+			return
+		}
+		decisionHandler(.allow)
+	}
+
 	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
 		DispatchQueue.main.async { self.store?.beganLoading(in: webView, id: self.tabID) }
 	}
@@ -746,11 +880,20 @@ private final class BrowserWebViewDelegate: NSObject, WKNavigationDelegate, WKUI
 	}
 	
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-		DispatchQueue.main.async { self.store?.failed(in: webView, id: self.tabID) }
+		report(error, in: webView)
 	}
 	
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-		DispatchQueue.main.async { self.store?.failed(in: webView, id: self.tabID) }
+		report(error, in: webView)
+	}
+	
+	private func report(_ error: Error, in webView: WKWebView) {
+		let nsError = error as NSError
+		// -999 (NSURLErrorCancelled) is produced whenever a newer navigation
+		// supersedes this one; it is not a user-facing failure.
+		guard nsError.code != NSURLErrorCancelled else { return }
+		let message = "\(nsError.localizedDescription) (NSURLError \(nsError.code))"
+		DispatchQueue.main.async { self.store?.failed(in: webView, id: self.tabID, error: message) }
 	}
 }
 
@@ -780,11 +923,11 @@ private struct TabGridSwitcherView: View {
 				.padding()
 			}
 			.background(Color(.systemGroupedBackground))
-			.navigationTitle("Tabs")
+			.navigationTitle(L("Tabs"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .navigationBarLeading) {
-					Button("Done") { dismiss() }
+					Button(L("Done")) { dismiss() }
 				}
 			}
 			.safeAreaInset(edge: .bottom) {
@@ -792,9 +935,9 @@ private struct TabGridSwitcherView: View {
 					Button {
 						store.newTab()
 					} label: {
-						Label("New Tab", systemImage: "plus")
+						Label(L("New Tab"), systemImage: "plus")
 					}
-					Button("Done") { dismiss() }
+					Button(L("Done")) { dismiss() }
 						.fontWeight(.semibold)
 				}
 				.padding()
@@ -880,7 +1023,7 @@ private struct HistoryListView: View {
 		NavigationStack {
 			List {
 				if store.history.isEmpty {
-					Text("No history yet")
+					Text(L("No history yet"))
 						.foregroundColor(.secondary)
 				} else {
 					ForEach(store.history) { item in
@@ -905,17 +1048,17 @@ private struct HistoryListView: View {
 							Button(role: .destructive) {
 								store.removeHistory(id: item.id)
 							} label: {
-								Label("Delete", systemImage: "trash")
+								Label(L("Delete"), systemImage: "trash")
 							}
 						}
 					}
 				}
 			}
-			.navigationTitle("History")
+			.navigationTitle(L("History"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .navigationBarLeading) {
-					Button("Done") { dismiss() }
+					Button(L("Done")) { dismiss() }
 				}
 			}
 		}

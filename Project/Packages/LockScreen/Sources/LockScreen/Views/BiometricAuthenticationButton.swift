@@ -33,7 +33,7 @@ public struct BiometricAuthenticationButton: View {
 
 	public var body: some View {
 		if biometricSupported && settings.biometrics {
-			KeyButton(title: Image(systemName: imageName), color: .green, textColor: .white) {
+			KeyButton(title: Image(systemName: imageName), color: TelegramLockTheme.accent, textColor: .white) {
 				if settings.hapticFeedback { FeedbackGenerator.impact(.rigid) }
 				biometricAuthentication()
 			}

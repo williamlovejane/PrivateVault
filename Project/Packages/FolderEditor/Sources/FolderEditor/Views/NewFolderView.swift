@@ -5,6 +5,7 @@
 //  Created by Elena Meneghini on 17/07/2021.
 //
 
+import Shared
 import CoreData
 import Middleware
 import Persistence
@@ -31,7 +32,7 @@ public struct NewFolderView: View {
 				TextField("Enter Name", text: $folderName)
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle("New Folder")
+			.navigationTitle(L("New Folder"))
 			.toolbar {
 				ToolbarItem(placement: .primaryAction) {
 					saveButton
@@ -41,7 +42,7 @@ public struct NewFolderView: View {
 				}
 			}
 			.alert(isPresented: $duplicateNameAlert) {
-				Alert(title: Text("Folder Already Exists"), message: Text("Choose a unique name for your folder."), dismissButton: .default(Text("Ok!")))
+				Alert(title: Text(L("Folder Already Exists")), message: Text(L("Choose a unique name for your folder.")), dismissButton: .default(Text(L("Ok!"))))
 			}
 		}
 	}
@@ -53,7 +54,7 @@ public extension NewFolderView {
 		if #available(iOS 26.0, *) {
 			Button(role: .cancel, action: cancel)
 		} else {
-			Button("Cancel", action: cancel)
+			Button(L("Cancel"), action: cancel)
 		}
 	}
 	
@@ -62,7 +63,7 @@ public extension NewFolderView {
 		if #available(iOS 26.0, *) {
 			Button(role: .confirm, action: save)
 		} else {
-			Button("Save", action: save)
+			Button(L("Save"), action: save)
 		}
 	}
 	

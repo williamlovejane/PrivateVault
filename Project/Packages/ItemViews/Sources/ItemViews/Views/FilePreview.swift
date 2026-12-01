@@ -39,7 +39,6 @@ public struct FilePreview: View {
 							.padding(.top, 1)
 					)
 			}
-			.padding()
 		}
 	}
 	

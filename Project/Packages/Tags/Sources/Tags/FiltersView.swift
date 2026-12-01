@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 26/2/21.
 //
 
+import Shared
 import CoreData
 import Middleware
 import Persistence
@@ -41,7 +42,7 @@ public struct FiltersView: View {
 				.frame(height: 6)
 				.padding(.top, 4)
 			if tags.isEmpty {
-				Text("No Tags")
+				Text(L("No Tags"))
 					.font(.callout)
 					.padding(.horizontal)
 					.padding(.vertical, 4)
@@ -72,7 +73,7 @@ public struct FiltersView: View {
 				HStack {
 					Image(systemName: "square.and.pencil")
 						.frame(width: 25)
-					Text("Edit Tags")
+					Text(L("Edit Tags"))
 						.font(.callout)
 					Spacer()
 				}

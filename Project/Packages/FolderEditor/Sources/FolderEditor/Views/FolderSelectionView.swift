@@ -5,6 +5,7 @@
 //  Created by Elena Meneghini on 05/08/2021.
 //
 
+import Shared
 import CoreData
 import ItemViews
 import Persistence
@@ -31,10 +32,9 @@ public struct FolderSelectionView: View {
 			Group {
 				if folders.isEmpty {
 					VStack {
-						FolderShape()
-							.folderStyle()
-							.frame(width: 50, height: 50 / FolderShape.preferredAspectRatio)
-						Text("No Folders")
+						FolderIconView()
+							.frame(height: 50)
+						Text(L("No Folders"))
 							.foregroundColor(.secondary)
 							.font(.headline)
 					}
@@ -49,7 +49,7 @@ public struct FolderSelectionView: View {
 				}
 			}
 			
-			.navigationTitle("Add to Folder")
+			.navigationTitle(L("Add to Folder"))
 			.toolbar {
 				ToolbarItem(placement: .navigationBarLeading) {
 					Button {

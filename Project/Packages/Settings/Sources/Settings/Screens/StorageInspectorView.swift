@@ -12,6 +12,7 @@
 //  results (or a lightweight loading row on first run) while scanning.
 //
 
+import Shared
 import Foundation
 import Persistence
 import SwiftUI
@@ -38,6 +39,7 @@ struct StorageInspectorView: View {
 		enum Category: String {
 			case database
 			case media
+			case temporary
 			case other
 		}
 
@@ -63,15 +65,16 @@ struct StorageInspectorView: View {
 	@State private var fileToDelete: StorageFile?
 	@State private var showDeleteConfirm = false
 	@State private var showDeleteAllConfirm = false
+	@State private var showCleanTempConfirm = false
 	@State private var deleteError: String?
 
 	var body: some View {
 		List {
-			Section(header: Text("Usage")) {
+			Section(header: Text(L("Usage"))) {
 				if (isScanning || !hasScanned) && files.isEmpty {
 					HStack {
 						ProgressView()
-						Text("Scanning storage…")
+						Text(L("Scanning storage…"))
 							.foregroundColor(.secondary)
 					}
 				} else {
@@ -81,8 +84,8 @@ struct StorageInspectorView: View {
 							.foregroundColor(.blue)
 							.frame(width: 30)
 						VStack(alignment: .leading, spacing: 2) {
-							Text("Total on disk")
-							Text("\(files.count) files")
+							Text(L("Total on disk"))
+							Text(String(format: L("%lld files"), files.count))
 								.font(.caption)
 								.foregroundColor(.secondary)
 						}
@@ -93,7 +96,24 @@ struct StorageInspectorView: View {
 
 					usageRow(title: "Database", size: size(of: .database), color: .purple, icon: "cylinder.split.1x2")
 					usageRow(title: "Media files", size: size(of: .media), color: .blue, icon: "photo.stack")
+					usageRow(title: "Temporary files", size: size(of: .temporary), color: .orange, icon: "clock.arrow.circlepath")
 					usageRow(title: "Other", size: size(of: .other), color: .gray, icon: "doc")
+
+					if !temporaryFiles.isEmpty {
+						Button {
+							showCleanTempConfirm = true
+						} label: {
+							HStack(spacing: 12) {
+								Image(systemName: "trash")
+									.foregroundColor(.orange)
+									.frame(width: 30)
+								Text(L("Clean Temporary Files"))
+								Spacer()
+								Text(String(format: L("%lld files"), temporaryFiles.count))
+									.foregroundColor(.secondary)
+							}
+						}
+					}
 
 					if !orphanFiles.isEmpty {
 						NavigationLink {
@@ -112,7 +132,7 @@ struct StorageInspectorView: View {
 								Image(systemName: "trash")
 									.foregroundColor(.red)
 									.frame(width: 30)
-								Text("Delete All Orphans")
+								Text(L("Delete All Orphans"))
 								Spacer()
 								Text("\(orphanFiles.count)")
 									.foregroundColor(.secondary)
@@ -123,17 +143,17 @@ struct StorageInspectorView: View {
 			}
 
 			Section(
-				header: Text("Raw Files"),
-				footer: Text("Sorted by modification date, newest first. Videos live as extension-less files in a hidden folder, which is why the Files app never shows them as videos. Files with an ⚠️ aren't referenced by the vault database.")
+				header: Text(L("Raw Files")),
+				footer: Text(L("Scans the whole app container, including hidden Library and tmp directories that the Files app doesn't show, so the total is closer to what iOS reports. Videos live as extension-less blobs in a hidden folder. Files with an ⚠️ aren't referenced by the vault database."))
 			) {
 				if (isScanning || !hasScanned) && files.isEmpty {
 					HStack {
 						ProgressView()
-						Text("Loading files…")
+						Text(L("Loading files…"))
 							.foregroundColor(.secondary)
 					}
 				} else if files.isEmpty {
-					Text("No files found").foregroundColor(.secondary)
+					Text(L("No files found")).foregroundColor(.secondary)
 				} else {
 					ForEach(files) { file in
 						NavigationLink {
@@ -148,7 +168,7 @@ struct StorageInspectorView: View {
 				}
 			}
 		}
-		.navigationTitle("Storage")
+		.navigationTitle(L("Storage"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .navigationBarTrailing) {
@@ -158,23 +178,29 @@ struct StorageInspectorView: View {
 			}
 		}
 		.onAppear(perform: rescan)
-		.alert("Delete File?", isPresented: $showDeleteConfirm) {
-			Button("Delete", role: .destructive) { performDelete() }
-			Button("Cancel", role: .cancel) {}
+		.alert(Text(L("Delete File?")), isPresented: $showDeleteConfirm) {
+			Button(L("Delete"), role: .destructive) { performDelete() }
+			Button(L("Cancel"), role: .cancel) {}
 		} message: {
-			Text("This permanently removes the file from disk. If the file is still used by an item in your vault, that item will stop working.")
+			Text(L("This permanently removes the file from disk. If the file is still used by an item in your vault, that item will stop working."))
 		}
-		.alert("Delete All Orphaned Files?", isPresented: $showDeleteAllConfirm) {
-			Button("Delete \(orphanFiles.count) Files", role: .destructive) { deleteAllOrphans() }
-			Button("Cancel", role: .cancel) {}
+		.alert(Text(L("Delete All Orphaned Files?")), isPresented: $showDeleteAllConfirm) {
+			Button(String(format: L("Delete %lld Files"), orphanFiles.count), role: .destructive) { deleteAllOrphans() }
+			Button(L("Cancel"), role: .cancel) {}
 		} message: {
-			Text("This permanently removes \(orphanFiles.count) unreferenced files totaling \(formatBytes(orphanSize)). This cannot be undone.")
+			Text(String(format: L("This permanently removes %lld unreferenced files totaling %@. This cannot be undone."), orphanFiles.count, formatBytes(orphanSize)))
+		}
+		.alert(Text(L("Clean Temporary Files?")), isPresented: $showCleanTempConfirm) {
+			Button(L("Clean"), role: .destructive) { cleanTemporaryFiles() }
+			Button(L("Cancel"), role: .cancel) {}
+		} message: {
+			Text(String(format: L("Removes %lld temporary preview/share files totaling %@. Close any open preview first — active previews may stop working."), temporaryFiles.count, formatBytes(temporarySize)))
 		}
 		.alert(
 			"Delete Failed",
 			isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
 		) {
-			Button("OK", role: .cancel) {}
+			Button(L("OK"), role: .cancel) {}
 		} message: {
 			Text(deleteError ?? "")
 		}
@@ -184,7 +210,7 @@ struct StorageInspectorView: View {
 					Color.black.opacity(0.35).ignoresSafeArea()
 					VStack(spacing: 14) {
 						ProgressView()
-						Text("Deleting files…")
+						Text(L("Deleting files…"))
 							.foregroundColor(.primary)
 					}
 					.padding(24)
@@ -201,6 +227,10 @@ struct StorageInspectorView: View {
 	private func size(of category: StorageFile.Category) -> Int64 {
 		files.filter { $0.category == category }.reduce(0) { $0 + $1.size }
 	}
+
+	private var temporaryFiles: [StorageFile] { files.filter { $0.category == .temporary } }
+
+	private var temporarySize: Int64 { temporaryFiles.reduce(0) { $0 + $1.size } }
 
 	private var orphanFiles: [StorageFile] { files.filter { isOrphan($0) } }
 
@@ -219,15 +249,15 @@ struct StorageInspectorView: View {
 				.foregroundColor(.orange)
 				.frame(width: 30)
 			VStack(alignment: .leading, spacing: 2) {
-				Text("Possible orphaned files")
-				Text("Not found in the vault database")
+				Text(L("Possible orphaned files"))
+				Text(L("Not found in the vault database"))
 					.font(.caption)
 					.foregroundColor(.secondary)
 			}
 			Spacer()
 			VStack(alignment: .trailing, spacing: 2) {
 				Text(formatBytes(orphanSize))
-				Text("\(orphanFiles.count) files")
+				Text(String(format: L("%lld files"), orphanFiles.count))
 					.font(.caption)
 					.foregroundColor(.secondary)
 			}
@@ -276,6 +306,7 @@ struct StorageInspectorView: View {
 		switch file.category {
 		case .database: return "cylinder.split.1x2"
 		case .media: return "doc.fill"
+		case .temporary: return "clock.arrow.circlepath"
 		case .other: return "doc"
 		}
 	}
@@ -284,6 +315,7 @@ struct StorageInspectorView: View {
 		switch file.category {
 		case .database: return .purple
 		case .media: return .blue
+		case .temporary: return .orange
 		case .other: return .gray
 		}
 	}
@@ -294,11 +326,11 @@ struct StorageInspectorView: View {
 		guard !isScanning else { return }
 		isScanning = true
 		hasScanned = false
-		let root = URL.container
+		let roots = Self.scanRoots()
 
 		DispatchQueue.global(qos: .userInitiated).async {
-			let scanned = Self.scanFiles(in: root)
-			let referenced = Self.referencedNames(in: root, files: scanned)
+			let scanned = Self.scanFiles(in: roots)
+			let referenced = Self.referencedNames(in: URL.container, files: scanned)
 
 			DispatchQueue.main.async {
 				self.files = scanned
@@ -309,43 +341,64 @@ struct StorageInspectorView: View {
 		}
 	}
 
-	/// Uses a single directory enumeration that pre-fetches size/date via
-	/// `includingPropertiesForKeys`, instead of a separate stat() per file.
-	/// Returns relative counts keyed by normalized path so we don't hold URLs
-	/// across threads longer than needed.
-	private static func scanFiles(in root: URL) -> [StorageFile] {
+	/// The app's real footprint is its whole sandbox (Documents, Library, tmp)
+	/// plus the App Group container. The Files app only shows part of that.
+	private static func scanRoots() -> [URL] {
+		let fm = FileManager.default
+		var roots: [URL] = []
+		if let documents = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+			roots.append(documents.deletingLastPathComponent())
+		}
+		roots.append(.container)
+
+		var seen = Set<String>()
+		return roots.filter { seen.insert($0.standardizedFileURL.path).inserted }
+	}
+
+	/// Enumerates every root once with pre-fetched size/date values, deduping by
+	/// path so a directory reachable from two roots is never counted twice.
+	private static func scanFiles(in roots: [URL]) -> [StorageFile] {
 		let fm = FileManager.default
 		let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]
-
-		guard let enumerator = fm.enumerator(
-			at: root,
-			includingPropertiesForKeys: Array(keys),
-			options: [],
-			errorHandler: nil
-		) else { return [] }
+		let temporaryRoot = fm.temporaryDirectory.standardizedFileURL.path.lowercased()
 
 		var scanned: [StorageFile] = []
-		for case let url as URL in enumerator {
-			guard let values = try? url.resourceValues(forKeys: keys),
-			      let isDirectory = values.isDirectory,
-			      !isDirectory else { continue }
+		var seenPaths = Set<String>()
+		for root in roots {
+			guard let enumerator = fm.enumerator(
+				at: root,
+				includingPropertiesForKeys: Array(keys),
+				options: [],
+				errorHandler: nil
+			) else { continue }
 
-			let name = url.lastPathComponent
-			let loweredPath = url.path.lowercased()
-			var category: StorageFile.Category = .other
-			if loweredPath.contains("external_data") || loweredPath.contains("_support") {
-				category = .media
-			} else if name.hasPrefix("Model.sqlite") {
-				category = .database
+			for case let url as URL in enumerator {
+				guard let values = try? url.resourceValues(forKeys: keys),
+				      let isDirectory = values.isDirectory,
+				      !isDirectory else { continue }
+
+				let path = url.standardizedFileURL.path
+				guard seenPaths.insert(path).inserted else { continue }
+
+				let name = url.lastPathComponent
+				let loweredPath = path.lowercased()
+				var category: StorageFile.Category = .other
+				if loweredPath.hasPrefix(temporaryRoot + "/") || loweredPath.contains("/tmp/") {
+					category = .temporary
+				} else if loweredPath.contains("external_data") || loweredPath.contains("_support") {
+					category = .media
+				} else if name.hasPrefix("Model.sqlite") {
+					category = .database
+				}
+
+				scanned.append(StorageFile(
+					url: url,
+					name: name,
+					size: Int64(values.fileSize ?? 0),
+					modified: values.contentModificationDate,
+					category: category
+				))
 			}
-
-			scanned.append(StorageFile(
-				url: url,
-				name: name,
-				size: Int64(values.fileSize ?? 0),
-				modified: values.contentModificationDate,
-				category: category
-			))
 		}
 		return scanned.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
 	}
@@ -417,6 +470,24 @@ struct StorageInspectorView: View {
 		}
 	}
 
+	private func cleanTemporaryFiles() {
+		let urls = temporaryFiles.map(\.url)
+		guard !urls.isEmpty else { return }
+		isDeleting = true
+		DispatchQueue.global(qos: .userInitiated).async {
+			var failed = 0
+			for url in urls {
+				do { try FileManager.default.removeItem(at: url) }
+				catch { failed += 1 }
+			}
+			DispatchQueue.main.async {
+				self.isDeleting = false
+				self.deleteError = failed > 0 ? "\(failed) temporary file(s) could not be deleted." : nil
+				self.rescan()
+			}
+		}
+	}
+
 	private func deleteAllOrphans() {
 		let targets = orphanFiles.filter { !$0.isProtected }
 		guard !targets.isEmpty else { return }
@@ -447,23 +518,23 @@ private struct FileDetailView: View {
 
 	var body: some View {
 		Form {
-			Section(header: Text("File")) {
-				LabeledContent("Name") { Text(file.name) }
-				LabeledContent("Size") { Text(formatBytes(file.size)) }
-				LabeledContent("Exact size") { Text("\(file.size) bytes") }
+			Section(header: Text(L("File"))) {
+				LabeledContent(L("Name")) { Text(file.name) }
+				LabeledContent(L("Size")) { Text(formatBytes(file.size)) }
+				LabeledContent(L("Exact size")) { Text(String(format: L("%lld bytes"), file.size)) }
 				if let date = file.modified {
-					LabeledContent("Modified") { Text(storageDateFormatter.string(from: date)) }
+					LabeledContent(L("Modified")) { Text(storageDateFormatter.string(from: date)) }
 				}
-				LabeledContent("Type") { Text(file.category.rawValue.capitalized) }
+				LabeledContent(L("Type")) { Text(file.category.rawValue.capitalized) }
 				if file.category == .media {
-					LabeledContent("Status") {
+					LabeledContent(L("Status")) {
 						Text(referencedNames.contains(file.name) ? "Referenced" : "Not referenced")
 							.foregroundColor(referencedNames.contains(file.name) ? .primary : .orange)
 					}
 				}
 			}
 
-			Section(header: Text("Location")) {
+			Section(header: Text(L("Location"))) {
 				Text(file.url.path)
 					.font(.footnote)
 					.textSelection(.enabled)
@@ -471,7 +542,7 @@ private struct FileDetailView: View {
 
 			if file.category == .media && !referencedNames.contains(file.name) {
 				Section {
-					Text("This file could not be found in the vault database. It may be a leftover from an interrupted import and is likely safe to delete.")
+					Text(L("This file could not be found in the vault database. It may be a leftover from an interrupted import and is likely safe to delete."))
 						.font(.footnote)
 						.foregroundColor(.orange)
 				}
@@ -479,18 +550,18 @@ private struct FileDetailView: View {
 
 			Section {
 				Button(role: .destructive, action: onDelete) {
-					Label("Delete File", systemImage: "trash")
+					Label(L("Delete File"), systemImage: "trash")
 				}
 				.disabled(file.isProtected)
 			} footer: {
 				if file.isProtected {
-					Text("Database files can't be deleted here — doing so would erase your whole vault.")
+					Text(L("Database files can't be deleted here — doing so would erase your whole vault."))
 				} else {
-					Text("Deleting is permanent. Only delete files you're sure aren't in use.")
+					Text(L("Deleting is permanent. Only delete files you're sure aren't in use."))
 				}
 			}
 		}
-		.navigationTitle("File Details")
+		.navigationTitle(L("File Details"))
 		.navigationBarTitleDisplayMode(.inline)
 	}
 }
@@ -505,8 +576,8 @@ private struct OrphanListView: View {
 	var body: some View {
 		List {
 			Section(
-				header: Text("Possible Orphans"),
-				footer: Text("These files were not found in the vault database — often leftovers from an import that crashed before Core Data saved. Deleting is permanent; make sure you don't need them.")
+				header: Text(L("Possible Orphans")),
+				footer: Text(L("These files were not found in the vault database — often leftovers from an import that crashed before Core Data saved. Deleting is permanent; make sure you don't need them."))
 			) {
 				ForEach(files) { file in
 					NavigationLink {
@@ -527,7 +598,7 @@ private struct OrphanListView: View {
 				}
 			}
 		}
-		.navigationTitle("Orphaned Files")
+		.navigationTitle(L("Orphaned Files"))
 		.navigationBarTitleDisplayMode(.inline)
 	}
 }

@@ -5,8 +5,10 @@
 //  Created by Emilio Peláez on 20/2/21.
 //
 
+import Shared
 import CoreData
 import Persistence
+import PhotosUI
 import SharedUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -21,6 +23,8 @@ public struct ItemEditView: View {
 	@ObservedObject var item: StoredItem
 	@State private var urlDraft = ""
 	@State private var showIconImporter = false
+	@State private var showPhotoPicker = false
+	@State private var selectedPhoto: PhotosPickerItem?
 	@State private var isFetchingIcon = false
 	@State private var showInvalidAddressAlert = false
 
@@ -31,26 +35,35 @@ public struct ItemEditView: View {
 	public var body: some View {
 		NavigationView {
 			List {
-				Section(header: Text("Name")) {
+				Section(header: Text(L("Name"))) {
 					TextField("Name", text: $item.name.default(""))
 				}
 				if item.dataType == .url {
-					Section(header: Text("Address")) {
+					Section(header: Text(L("Address"))) {
 						TextField("https://example.com", text: $urlDraft)
 							.keyboardType(.URL)
 							.autocapitalization(.none)
 							.disableAutocorrection(true)
 					}
-					Section(header: Text("Icon")) {
+					Section(header: Text(L("Icon"))) {
 						HStack(spacing: 16) {
 							iconPreview
 								.frame(width: 64, height: 64)
-								.background(Color(.secondarySystemBackground))
+								.background(Color(.systemBackground))
 								.cornerRadius(10)
-							Button {
-								showIconImporter = true
+							Menu {
+								Button {
+									showIconImporter = true
+								} label: {
+									Label(L("From Files"), systemImage: "folder")
+								}
+								Button {
+									showPhotoPicker = true
+								} label: {
+									Label(L("From Photos"), systemImage: "photo")
+								}
 							} label: {
-								Label("Choose File", systemImage: "folder")
+								Label(L("Choose"), systemImage: "photo.on.rectangle")
 							}
 							Button {
 								Task { await fetchIcon() }
@@ -58,14 +71,14 @@ public struct ItemEditView: View {
 								if isFetchingIcon {
 									ProgressView()
 								} else {
-									Label("Fetch", systemImage: "arrow.down.circle")
+									Label(L("Fetch"), systemImage: "arrow.down.circle")
 								}
 							}
 							.disabled(isFetchingIcon)
 						}
 					}
 				}
-				Section(header: Text("Tags")) {
+				Section(header: Text(L("Tags"))) {
 					ForEach(tags) { tag in
 						Button {
 							toggleTag(tag)
@@ -83,7 +96,7 @@ public struct ItemEditView: View {
 				}
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle("Edit")
+			.navigationTitle(L("Edit"))
 			.onAppear {
 				if urlDraft.isEmpty {
 					urlDraft = item.remoteUrl?.absoluteString ?? ""
@@ -95,7 +108,7 @@ public struct ItemEditView: View {
 						applyAddressDraft()
 					}
 					label: {
-						Text("Save")
+						Text(L("Save"))
 					}
 				}
 			}
@@ -105,14 +118,31 @@ public struct ItemEditView: View {
 				defer { if secured { url.stopAccessingSecurityScopedResource() } }
 				guard let data = try? Data(contentsOf: url),
 				      let image = UIImage(data: data),
-				      let square = image.square(200) else { return }
-				item.previewData = square.jpegData(compressionQuality: 0.85)
+				      let icon = image.squarePNGData() else { return }
+				item.previewData = icon
 				PreviewCache.shared.invalidate(item: item)
 			}
-			.alert("Invalid Address", isPresented: $showInvalidAddressAlert) {
-				Button("OK", role: .cancel) {}
+			.photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
+			.onChange(of: selectedPhoto) { _, newPhoto in
+				guard let newPhoto else { return }
+				Task {
+					guard let data = try? await newPhoto.loadTransferable(type: Data.self),
+					      let image = UIImage(data: data),
+					      let icon = image.squarePNGData() else {
+						selectedPhoto = nil
+						return
+					}
+					await MainActor.run {
+						item.previewData = icon
+						PreviewCache.shared.invalidate(item: item)
+						selectedPhoto = nil
+					}
+				}
+			}
+			.alert(Text(L("Invalid Address")), isPresented: $showInvalidAddressAlert) {
+				Button(L("OK"), role: .cancel) {}
 			} message: {
-				Text("Enter a valid web address, for example https://example.com")
+				Text(L("Enter a valid web address, for example https://example.com"))
 			}
 		}
 	}

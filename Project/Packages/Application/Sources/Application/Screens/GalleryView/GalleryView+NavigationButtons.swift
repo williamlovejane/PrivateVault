@@ -5,32 +5,61 @@
 //  Created by Emilio Peláez on 27/2/21.
 //
 
+import Shared
 import Persistence
 import SwiftUI
 
 extension GalleryView {
+	/// Top bar: the app name on the leading side as plain text (no glass
+	/// button background — on iOS 26 toolbar items get a circular glass
+	/// capsule that clips the text). Trailing: settings gear, downloads,
+	/// search and the browsing-configuration `...` menu. In multiple
+	/// selection mode the menu is replaced by a "Done" button.
+	@ToolbarContentBuilder
 	var leadingButtons: some ToolbarContent {
-		ToolbarItemGroup(placement: .navigationBarLeading) {
-			Button {
-				settings.appMode = .browser
-			} label: {
-				Image(systemName: "globe")
+		if #available(iOS 26.0, *) {
+			ToolbarItem(placement: .navigationBarLeading) {
+				titleText
 			}
+			.sharedBackgroundVisibility(.hidden)
+		} else {
+			ToolbarItem(placement: .navigationBarLeading) {
+				titleText
+			}
+		}
+	}
+
+	private var titleText: some View {
+		Text(L("Vault"))
+			.font(.title2.weight(.bold))
+			.foregroundColor(.accentColor)
+			.lineLimit(1)
+			.fixedSize(horizontal: true, vertical: false)
+	}
+
+	/// Shows or hides the search field in place of the breadcrumb row.
+	private var searchButton: some View {
+		Button {
+			withAnimation { isSearching.toggle() }
+		} label: {
+			Image(systemName: isSearching ? "chevron.forward.square" : "magnifyingglass")
+		}
+	}
+
+	var trailingButtons: some ToolbarContent {
+		ToolbarItemGroup(placement: .navigationBarTrailing) {
 			Button {
 				currentSheet = .settings
 			} label: {
 				Image(systemName: "gearshape")
 			}
 			Button {
-				withAnimation { isLocked = true }
+				currentSheet = .downloads
 			} label: {
-				Image(systemName: "lock.circle")
+				Image(systemName: "arrow.down.circle")
 			}
-		}
-	}
-	
-	var trailingButton: some ToolbarContent {
-		ToolbarItemGroup(placement: .navigationBarTrailing) {
+			// Search sits immediately to the left of the configuration menu.
+			searchButton
 			if multipleSelection {
 				Button {
 					withAnimation {
@@ -39,68 +68,10 @@ extension GalleryView {
 					}
 				}
 				label: {
-					Text("Done")
+					Text(L("Done"))
 				}
-			}
-			Menu {
-				if !multipleSelection {
-					Button {
-						withAnimation {
-							selectedItems = []
-							multipleSelection = true
-						}
-					}
-					label: {
-						Text("Select")
-						Image(systemName: "checkmark.circle")
-					}
-					Divider()
-				}
-				Button {
-					withAnimation { settings.showDetails.toggle() }
-				}
-				label: {
-					if settings.showDetails {
-						Text("Hide Details")
-					} else {
-						Text("Show Details")
-					}
-					Image(systemName: "info.circle")
-				}
-				Menu {
-					ForEach(1 ..< 6) { columns in
-						Button {
-							withAnimation { settings.columns = columns }
-						}
-						label: {
-							if columns == 1 {
-								Text("\(columns) Column")
-							} else {
-								Text("\(columns) Columns")
-							}
-							Image(systemName: "\(columns).circle")
-						}
-					}
-				} label: {
-					Text("Columns")
-					Image(systemName: "chevron.right")
-				}
-				Menu {
-					ForEach(SortMethod.allCases) { method in
-						Button {
-							withAnimation { settings.sort = method }
-						}
-						label: {
-							Text(method.description)
-							Image(systemName: method.systemImageName)
-						}
-					}
-				} label: {
-					Text("Sort By")
-					Image(systemName: "chevron.right")
-				}
-			} label: {
-				Image(systemName: "ellipsis.circle")
+			} else {
+				configMenu
 			}
 		}
 	}

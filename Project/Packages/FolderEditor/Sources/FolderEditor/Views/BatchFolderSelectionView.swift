@@ -3,6 +3,7 @@
 //  PrivateVault
 //
 
+import Shared
 import CoreData
 import ItemViews
 import Persistence
@@ -32,10 +33,9 @@ public struct BatchFolderSelectionView: View {
 			Group {
 				if folders.isEmpty {
 					VStack {
-						FolderShape()
-							.folderStyle()
-							.frame(width: 50, height: 50 / FolderShape.preferredAspectRatio)
-						Text("No Folders")
+						FolderIconView()
+							.frame(height: 50)
+						Text(L("No Folders"))
 							.foregroundColor(.secondary)
 							.font(.headline)
 					}
@@ -49,7 +49,7 @@ public struct BatchFolderSelectionView: View {
 					}
 				}
 			}
-			.navigationTitle("Move \(items.count) Items")
+			.navigationTitle(String(format: L("Move %lld Items"), items.count))
 			.toolbar {
 				ToolbarItem(placement: .navigationBarLeading) {
 					Button {

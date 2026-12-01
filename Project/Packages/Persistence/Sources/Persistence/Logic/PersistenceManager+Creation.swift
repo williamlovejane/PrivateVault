@@ -19,7 +19,7 @@ public extension PersistenceManager {
 	//	Files above this size, in bytes, show a warning after being imported
 	static let largeFileSize = 10 * 1024 * 1024
 	static let largeFileWarningTitle = "Large File"
-	static let largeFileWarningMessage = "Files larger than 10 MB may have trouble syncing through iCloud. It's recommended to keep an extra copy of all your files."
+	static let largeFileWarningMessage = "Files larger than 10 MB may take longer to import and use more storage. It's recommended to keep an extra copy of all your files."
 	
 	var previewSize: CGFloat {
 		min(UIScreen.main.bounds.width / 2, 500)
@@ -47,6 +47,25 @@ public extension PersistenceManager {
 		}
 	}
 	
+	/// Import a file completed by the app's download manager. The download
+	/// manager keeps files in its own staging directory, so remove the whole
+	/// staging folder once the vault has stored the data.
+	public func importDownload(at url: URL, folder: Folder?, completion: @escaping (Bool) -> Void) {
+		addOperation { [self] complete in
+			self.storeItem(at: url, folder: folder) { result in
+				self.processResult(result)
+				let succeeded: Bool
+				switch result {
+				case .success: succeeded = true
+				case .failure: succeeded = false
+				}
+				try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+				DispatchQueue.main.async { completion(succeeded) }
+				complete()
+			}
+		}
+	}
+
 	func receiveURLs(_ urls: [URL], folder: Folder?) {
 		urls.forEach { [self] url in
 			addOperation { complete in
@@ -181,8 +200,13 @@ public extension PersistenceManager {
 					.appendingPathComponent(url.lastPathComponent)
 				try FileManager.default.createDirectory(at: tempFolder, withIntermediateDirectories: true, attributes: nil)
 				try data.write(to: newURL)
-				
-				storeItem(at: newURL, folder: folder, type: type, completion: completion)
+
+				storeItem(at: newURL, folder: folder, type: type) { result in
+					// This copy exists only because NSItemProvider couldn't hand us
+					// a real file URL. Remove it once the item has been stored.
+					try? FileManager.default.removeItem(at: newURL)
+					completion(result)
+				}
 			} catch {
 				assertionFailure("Error \(error.localizedDescription)")
 				completion(.failure(.cantReadFile))

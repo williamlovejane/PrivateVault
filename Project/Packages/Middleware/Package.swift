@@ -13,6 +13,7 @@ let remotePackages: [RemotePackage] = []
 
 let package = Package(
 	name: name,
+	defaultLocalization: "en",
 	platforms: [.iOS(.v17)],
 	products: [
 		.library(
@@ -29,6 +30,7 @@ let package = Package(
 			dependencies:
 			localPackages.map { Target.Dependency.byName(name: $0) }
 				+ remotePackages.flatMap(\.targetDependencies),
+			resources: [.process("Resources")],
 			swiftSettings: [.swiftLanguageMode(.v5)],
 		),
 	],

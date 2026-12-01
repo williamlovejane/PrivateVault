@@ -25,9 +25,8 @@ public struct FolderListItem: View {
 	public var body: some View {
 		Button(action: action) {
 			HStack {
-				FolderShape()
-					.folderStyle()
-					.frame(width: 20 * FolderShape.preferredAspectRatio, height: 20)
+				FolderIconView()
+					.frame(height: 20)
 				Text(name)
 					.foregroundColor(.primary)
 				Spacer()

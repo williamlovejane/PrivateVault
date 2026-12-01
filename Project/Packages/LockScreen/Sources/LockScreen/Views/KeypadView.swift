@@ -5,6 +5,7 @@
 //  Created by Daniel Behar on 2/19/21.
 //
 
+import Shared
 import Middleware
 import SharedUI
 import SwiftUI
@@ -29,19 +30,17 @@ public struct KeypadView<Button: View>: View {
 	public var body: some View {
 		LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), alignment: .center) {
 			ForEach(1 ..< 10) { index in
-				KeyButton(title: Text("\(index)"), color: Color(.tertiarySystemFill), textColor: .primary) {
+				KeyButton(title: Text("\(index)"), color: TelegramLockTheme.accent, textColor: .white) {
 					feedback()
 					input("\(index)")
 				}
 			}
 			bottomLeftInput()
-			KeyButton(title: Text("0"), color: Color(.tertiarySystemFill), textColor: .primary) {
+			KeyButton(title: Text(L("0")), color: TelegramLockTheme.accent, textColor: .white) {
 				feedback()
 				input("0")
 			}
-			.aspectRatio(1, contentMode: .fill)
-			.clipShape(Circle())
-			KeyButton(title: Image(systemName: "delete.left"), color: .red, textColor: .white) {
+			KeyButton(title: Image(systemName: "delete.left"), color: TelegramLockTheme.danger, textColor: .white) {
 				feedback()
 				delete()
 			}
@@ -84,12 +83,13 @@ public struct KeyButton<Body: View>: View {
 	public var body: some View {
 		Button(action: action) {
 			title
-				.font(.largeTitle)
+				.font(.system(size: 30, weight: .medium))
 				.foregroundColor(textColor)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.tintedGlass(color)
+				.lockGlass(color, in: Circle())
 				.contentShape(Circle())
 		}
+		.buttonStyle(.plain)
 		.aspectRatio(1, contentMode: .fill)
 	}
 }

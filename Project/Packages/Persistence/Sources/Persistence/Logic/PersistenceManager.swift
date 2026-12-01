@@ -46,6 +46,9 @@ public class PersistenceManager: ObservableObject {
 	public convenience init(usage: Usage) {
 		switch usage {
 		case .main:
+			// No preview/share files can be live at launch. Clear anything left
+			// behind by a killed preview or a share sheet from a previous run.
+			Self.cleanTemporaryDirectory()
 			// Local/sideloaded builds have no CloudKit/iCloud entitlement. Use a plain
 			// local Core Data store so the app can launch without iCloud access.
 			self.init(modelName: "Model", model: Self.model, baseUrl: .container, inMemory: false)
@@ -102,6 +105,9 @@ public class PersistenceManager: ObservableObject {
 				self.fatalErrorString = error.localizedDescription
 			}
 			self.ready = true
+			// History tracking is enabled on this store. Without pruning, its
+			// tables and the WAL grow for the lifetime of the vault.
+			self.pruneHistory()
 		}
 		
 		container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
@@ -138,5 +144,28 @@ public class PersistenceManager: ObservableObject {
 	
 	public func flushLargeFileWarning() {
 		importedLargeFile = false
+	}
+
+	/// Keeps Core Data's persistent history from growing without bound.
+	public func pruneHistory(olderThanDays: Int = 7) {
+		let cutoff = Date().addingTimeInterval(-Double(olderThanDays) * 24 * 60 * 60)
+		let request = NSPersistentHistoryChangeRequest.deleteHistory(before: cutoff)
+		let context = container.newBackgroundContext()
+		context.perform {
+			try? context.execute(request)
+			try? context.save()
+		}
+	}
+
+	/// Temporary previews and share copies live in the app's tmp directory.
+	/// iOS normally purges it, but sideloaded containers (LiveContainer) can
+	/// keep it for a long time, so start each main-app launch from a clean tmp.
+	private static func cleanTemporaryDirectory() {
+		let fm = FileManager.default
+		let tmp = fm.temporaryDirectory
+		guard let contents = try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil) else { return }
+		for url in contents {
+			try? fm.removeItem(at: url)
+		}
 	}
 }

@@ -15,16 +15,25 @@ public struct VideoIconPreview: View {
 	}
 	
 	public var body: some View {
-		ZStack {
-			image
-				.resizable()
-				.aspectRatio(contentMode: .fit)
-			Image(systemName: "play.fill")
-				.font(.system(size: 25, weight: .medium))
-				.foregroundColor(.white)
-				.frame(width: 50, height: 50)
-				.background(Color(white: 0, opacity: 0.5))
-				.clipShape(Circle())
+		GeometryReader { proxy in
+			let side = min(proxy.size.width, proxy.size.height)
+			ZStack {
+				image
+					.resizable()
+					.aspectRatio(contentMode: .fill)
+					.frame(width: proxy.size.width, height: proxy.size.height)
+					.clipped()
+				// Proportional play badge: large in the grid, hidden in the
+				// small list rows where it would just be noise.
+				if side >= 54 {
+					Image(systemName: "play.fill")
+						.font(.system(size: side * 0.13, weight: .medium))
+						.foregroundColor(.white)
+						.frame(width: side * 0.26, height: side * 0.26)
+						.background(Color(white: 0, opacity: 0.5))
+						.clipShape(Circle())
+				}
+			}
 		}
 	}
 }

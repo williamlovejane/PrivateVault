@@ -23,12 +23,12 @@ public struct LockedOutModifier: ViewModifier {
 				content
 					.blur(radius: blurRadius, opaque: false)
 					.disabled(true)
-				Image(systemName: "lock")
-					.font(.largeTitle)
-					.padding()
+				Image(systemName: "lock.fill")
+					.font(.title2)
 					.foregroundColor(.white)
-					.background(Color.red)
-					.clipShape(Circle())
+					.frame(width: 64, height: 64)
+					.lockGlass(TelegramLockTheme.danger, in: Circle(), interactive: false)
+					.shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
 			}
 		} else {
 			content

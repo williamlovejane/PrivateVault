@@ -5,6 +5,7 @@
 //  Created by Elena Meneghini on 17/07/2021.
 //
 
+import Shared
 import CoreData
 import Persistence
 import SwiftUI
@@ -31,7 +32,7 @@ public struct EditFolderView: View {
 				TextField(folder.name ?? "Enter Name", text: $folderName)
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle("Edit Folder")
+			.navigationTitle(L("Edit Folder"))
 			.toolbar {
 				ToolbarItem(placement: .confirmationAction) {
 					saveButton
@@ -41,7 +42,7 @@ public struct EditFolderView: View {
 				}
 			}
 			.alert(isPresented: $duplicateNameAlert) {
-				Alert(title: Text("Folder Already Exists"), message: Text("Choose a unique name for your folder."), dismissButton: .default(Text("Ok!")))
+				Alert(title: Text(L("Folder Already Exists")), message: Text(L("Choose a unique name for your folder.")), dismissButton: .default(Text(L("Ok!"))))
 			}
 		}
 	}
@@ -53,7 +54,7 @@ public extension EditFolderView {
 		if #available(iOS 26.0, *) {
 			Button(role: .cancel, action: cancel)
 		} else {
-			Button("Cancel", action: cancel)
+			Button(L("Cancel"), action: cancel)
 		}
 	}
 	
@@ -62,7 +63,7 @@ public extension EditFolderView {
 		if #available(iOS 26.0, *) {
 			Button(role: .confirm, action: save)
 		} else {
-			Button("Save", action: save)
+			Button(L("Save"), action: save)
 		}
 	}
 	

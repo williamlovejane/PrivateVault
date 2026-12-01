@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "ItemViews"
 let localPackages: [String] = [
+	"Shared",
 	"Persistence",
 ]
 let remotePackages = [
@@ -30,6 +31,9 @@ let package = Package(
 			dependencies:
 			localPackages.map { Target.Dependency.byName(name: $0) }
 				+ remotePackages.flatMap(\.targetDependencies),
+			resources: [
+				.process("Resources"),
+			],
 			swiftSettings: [.swiftLanguageMode(.v5)],
 		),
 	],

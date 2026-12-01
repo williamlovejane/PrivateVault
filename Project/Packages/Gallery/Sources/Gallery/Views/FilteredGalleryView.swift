@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 20/2/21.
 //
 
+import Shared
 import SwiftUI
 
 public struct FilteredGalleryView: View {
@@ -21,12 +22,12 @@ public struct FilteredGalleryView: View {
 				.aspectRatio(CGSize(width: 579, height: 622), contentMode: .fit)
 				.padding(.horizontal, 45)
 			VStack(spacing: 8) {
-				Text("No Matches!")
+				Text(L("No Matches!"))
 					.font(.title2)
 					.multilineTextAlignment(.center)
 			}
 			Button(action: action) {
-				Text("Clear Filters & Search")
+				Text(L("Clear Filters & Search"))
 					.font(.headline)
 					.foregroundColor(.white)
 					.padding(.horizontal, 15)

@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "ItemEditor"
 let localPackages: [String] = [
+	"Shared",
 	"Persistence",
 	"SharedUI",
 ]

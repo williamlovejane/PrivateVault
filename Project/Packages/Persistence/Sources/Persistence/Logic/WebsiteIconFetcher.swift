@@ -29,7 +29,7 @@ public enum WebsiteIconFetcher {
 		} else {
 			image = await fetchFavicon(for: url)
 		}
-		let data = image?.square(iconSide)?.jpegData(compressionQuality: 0.85)
+		let data = image?.squarePNGData(iconSide)
 		return Result(title: title, iconData: data)
 	}
 	

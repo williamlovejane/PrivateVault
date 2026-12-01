@@ -19,7 +19,11 @@ public class AppState: ObservableObject {
 	/// (e.g. tapping a website item in the gallery).
 	@Published public var pendingBrowserURL: URL?
 
-	@Published public var attemptedToShowReviewPrompt = false
-	
+	/// Most recent website item opened as a standalone page. Keeping this
+	/// separate from the sheet state matters: the user closes the full-screen
+	/// site page first, which clears `openSite`, before tapping the browser
+	/// button — so the browser must not depend on the sheet still being open.
+	@Published public var lastSiteURL: URL?
+
 	public init() {}
 }

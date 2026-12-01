@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 27/2/21.
 //
 
+import Shared
 import ImportScreens
 import ItemViews
 import Persistence
@@ -20,26 +21,26 @@ extension GalleryView {
 			Button {
 				currentSheet = .itemEdit(item)
 			} label: {
-				Text("Edit")
+				Text(L("Edit"))
 				Image(systemName: "square.and.pencil")
 			}
 			Button {
 				share(item)
 			} label: {
-				Text("Share")
+				Text(L("Share"))
 				Image(systemName: "square.and.arrow.up")
 			}
 			Button {
 				currentSheet = .folderSelection(item)
 			} label: {
-				Text("Move")
+				Text(L("Move"))
 				Image(systemName: "folder.badge.plus")
 			}
 			Divider()
 			Button {
 				currentAlert = .deleteItemConfirmation(item)
 			} label: {
-				Text("Delete")
+				Text(L("Delete"))
 				Image(systemName: "trash")
 			}
 		}
@@ -53,11 +54,13 @@ extension GalleryView {
 				} else {
 					selectedItems.insert(item)
 				}
-			} else if item.dataType == .url, let url = item.remoteUrl {
-				// Website items open directly in the embedded browser.
-				appState.pendingBrowserURL = url
-				settings.appMode = .browser
-			} else {
+		} else if item.dataType == .url, let url = item.remoteUrl {
+			// Website items open as standalone pages (no browser chrome),
+			// reusing the already-open page for the same site. Remember the URL
+			// so the full browser can pick it up after the page is closed.
+			appState.lastSiteURL = url
+			openSite = OpenSite(url: url)
+		} else {
 				previewSelection = PreviewSelection(item: item, list: list)
 			}
 		}
@@ -103,8 +106,9 @@ extension GalleryView {
 		if item.dataType != .url {
 			diskStore.add(item) { result in
 				switch result {
-				case let .success(item):
-					self.currentSheet = .share([item.url])
+				case let .success(diskItem):
+					self.sharedDiskItems = [diskItem]
+					self.currentSheet = .share([diskItem.url])
 				case .failure: break
 				}
 			}
@@ -148,6 +152,7 @@ extension GalleryView {
 		case .scan: currentSheet = .documentScanner
 		case .clipboard: importFromClipboard()
 		case .website: currentSheet = .addURL
+		case .folder: currentSheet = .addNewFolder
 		}
 	}
 	

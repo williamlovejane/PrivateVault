@@ -21,7 +21,8 @@ extension GalleryView {
 		case folderSelection(Nestable)
 		case batchFolderSelection(Set<StoredItem>)
 		case addURL
-		
+		case downloads
+
 		var id: Int {
 			switch self {
 			case .tags: return 0
@@ -35,6 +36,7 @@ extension GalleryView {
 			case .folderSelection: return 10
 			case .batchFolderSelection: return 11
 			case .addURL: return 12
+			case .downloads: return 13
 			}
 		}
 	}

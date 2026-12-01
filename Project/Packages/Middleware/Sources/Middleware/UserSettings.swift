@@ -13,6 +13,23 @@ public enum AppMode: Int {
 	case browser = 1
 }
 
+/// How the gallery lays out folders and files.
+public enum GalleryLayout: Int, CaseIterable, Identifiable {
+	/// Square icon grid (the original layout).
+	case grid = 0
+	/// One row per item: icon on the left, full name on the right.
+	case list = 1
+	
+	public var id: Int { rawValue }
+	
+	public var systemImageName: String {
+		switch self {
+		case .grid: return "square.grid.2x2"
+		case .list: return "list.bullet"
+		}
+	}
+}
+
 public class UserSettings: ObservableObject {
 	@Published public var maxAttempts = UserDefaults.standard.object(forKey: .maxAttempts) as? Int ?? 5 {
 		didSet { UserDefaults.standard.set(maxAttempts, forKey: .maxAttempts) }
@@ -24,6 +41,19 @@ public class UserSettings: ObservableObject {
 	
 	@Published public var columns = UserDefaults.standard.object(forKey: .columns) as? Int ?? 3 {
 		didSet { UserDefaults.standard.set(columns, forKey: .columns) }
+	}
+
+	/// Visual scale for thumbnails and folder icons. Grid column count and cell
+	/// sizes are unaffected; only the icon drawn inside each cell is scaled.
+	@Published public var iconSize = UserDefaults.standard.object(forKey: .iconSize) as? Double ?? 1.0 {
+		didSet { UserDefaults.standard.set(iconSize, forKey: .iconSize) }
+	}
+
+	public static let iconSizeRange: ClosedRange<Double> = 0.5 ... 1.5
+	
+	/// Grid (square icons) or list (one row per item).
+	@Published public var layout = GalleryLayout(rawValue: UserDefaults.standard.integer(forKey: .layout)) ?? .grid {
+		didSet { UserDefaults.standard.set(layout.rawValue, forKey: .layout) }
 	}
 	
 	@Published public var sort = SortMethod(rawValue: UserDefaults.standard.integer(forKey: .sort)) ?? .chronologicalDescending {
@@ -60,6 +90,8 @@ private extension String {
 	static let biometrics = "biometrics"
 	static let maxAttempts = "maxAttempts"
 	static let columns = "columns"
+	static let iconSize = "iconSize"
+	static let layout = "layout"
 	static let sort = "sort"
 	static let showDetails = "showDetails"
 	static let sound = "sound"

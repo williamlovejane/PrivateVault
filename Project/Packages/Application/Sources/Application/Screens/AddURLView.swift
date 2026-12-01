@@ -3,8 +3,10 @@
 //  PrivateVault
 //
 
+import Shared
 import Middleware
 import Persistence
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
@@ -18,12 +20,14 @@ struct AddURLView: View {
 	@State private var iconData: Data?
 	@State private var isFetching = false
 	@State private var showIconImporter = false
+	@State private var showPhotoPicker = false
+	@State private var selectedPhoto: PhotosPickerItem?
 	@State private var showInvalidAlert = false
 
 	var body: some View {
 		NavigationView {
 			Form {
-				Section(header: Text("Address")) {
+				Section(header: Text(L("Address"))) {
 					TextField("https://example.com", text: $urlString)
 						.textInputAutocapitalization(.never)
 						.keyboardType(.URL)
@@ -32,25 +36,34 @@ struct AddURLView: View {
 						Task { await fetchMetadata() }
 					} label: {
 						HStack {
-							Label("Fetch Title & Icon", systemImage: "arrow.down.circle")
+							Label(L("Fetch Title & Icon"), systemImage: "arrow.down.circle")
 							if isFetching { Spacer(); ProgressView() }
 						}
 					}
 					.disabled(normalizedURL == nil || isFetching)
 				}
-				Section(header: Text("Name")) {
+				Section(header: Text(L("Name"))) {
 					TextField("Optional", text: $name)
 				}
-				Section(header: Text("Icon")) {
+				Section(header: Text(L("Icon"))) {
 					HStack(spacing: 16) {
 						iconPreview
 							.frame(width: 72, height: 72)
-							.background(Color(.secondarySystemBackground))
+							.background(Color(.systemBackground))
 							.cornerRadius(12)
-						Button {
-							showIconImporter = true
+						Menu {
+							Button {
+								showIconImporter = true
+							} label: {
+								Label(L("From Files"), systemImage: "folder")
+							}
+							Button {
+								showPhotoPicker = true
+							} label: {
+								Label(L("From Photos"), systemImage: "photo")
+							}
 						} label: {
-							Label("Choose File", systemImage: "folder")
+							Label(L("Choose"), systemImage: "photo.on.rectangle")
 						}
 						if iconData != nil {
 							Button(role: .destructive) {
@@ -62,10 +75,10 @@ struct AddURLView: View {
 					}
 				}
 			}
-			.navigationTitle("Add Website")
+			.navigationTitle(L("Add Website"))
 			.navigationBarItems(
-				leading: Button("Cancel") { dismiss() },
-				trailing: Button("Add") { addWebsite() }
+				leading: Button(L("Cancel")) { dismiss() },
+				trailing: Button(L("Add")) { addWebsite() }
 					.disabled(normalizedURL == nil)
 			)
 			.fileImporter(isPresented: $showIconImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
@@ -74,13 +87,29 @@ struct AddURLView: View {
 				defer { if secured { url.stopAccessingSecurityScopedResource() } }
 				guard let data = try? Data(contentsOf: url),
 				      let image = UIImage(data: data),
-				      let square = image.square(200) else { return }
-				iconData = square.jpegData(compressionQuality: 0.85)
+				      let icon = image.squarePNGData() else { return }
+				iconData = icon
 			}
-			.alert("Invalid Address", isPresented: $showInvalidAlert) {
-				Button("OK", role: .cancel) {}
+			.photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
+			.onChange(of: selectedPhoto) { _, newPhoto in
+				guard let newPhoto else { return }
+				Task {
+					guard let data = try? await newPhoto.loadTransferable(type: Data.self),
+					      let image = UIImage(data: data),
+					      let icon = image.squarePNGData() else {
+						selectedPhoto = nil
+						return
+					}
+					await MainActor.run {
+						iconData = icon
+						selectedPhoto = nil
+					}
+				}
+			}
+			.alert(Text(L("Invalid Address")), isPresented: $showInvalidAlert) {
+				Button(L("OK"), role: .cancel) {}
 			} message: {
-				Text("Enter a valid web address, for example https://example.com")
+				Text(L("Enter a valid web address, for example https://example.com"))
 			}
 		}
 	}

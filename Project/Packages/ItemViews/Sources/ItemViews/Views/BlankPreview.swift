@@ -16,10 +16,16 @@ public struct BlankPreview: View {
 	}
 	
 	public var body: some View {
-		ZStack {
-			Color(.secondarySystemBackground)
-			Image(systemName: type.systemImageName)
-				.font(.largeTitle)
+		GeometryReader { proxy in
+			let side = min(proxy.size.width, proxy.size.height)
+			ZStack {
+				Color(.secondarySystemBackground)
+				// Scales with the cell so the placeholder matches the size of
+				// real icons in both the grid and the list rows.
+				Image(systemName: type.systemImageName)
+					.font(.system(size: side * 0.36))
+					.foregroundColor(Color(.secondaryLabel))
+			}
 		}
 	}
 }

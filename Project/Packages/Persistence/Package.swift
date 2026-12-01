@@ -5,7 +5,9 @@
 import PackageDescription
 
 let name = "Persistence"
-let localPackages: [String] = []
+let localPackages: [String] = [
+	"Shared",
+]
 let remotePackages = [
 	RemotePackage("https://github.com/EmilioPelaez/CGMath", .version("1.0.0")),
 ]

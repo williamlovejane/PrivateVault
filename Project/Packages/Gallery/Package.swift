@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "Gallery"
 let localPackages: [String] = [
+	"Shared",
 	"FolderEditor",
 	"ItemViews",
 	"Middleware",

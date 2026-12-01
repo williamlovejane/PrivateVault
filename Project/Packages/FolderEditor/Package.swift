@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "FolderEditor"
 let localPackages: [String] = [
+	"Shared",
 	"ItemViews",
 	"Middleware",
 	"Persistence",

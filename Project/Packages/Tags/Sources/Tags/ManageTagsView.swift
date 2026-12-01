@@ -5,6 +5,7 @@
 //  Created by Emilio Peláez on 20/2/21.
 //
 
+import Shared
 import CoreData
 import Middleware
 import Persistence
@@ -29,7 +30,7 @@ public struct ManageTagsView: View {
 	public var body: some View {
 		NavigationView {
 			List {
-				Section(header: Text("Create Tag")) {
+				Section(header: Text(L("Create Tag"))) {
 					HStack {
 						TextField("Enter Name", text: $newTagName)
 						Button(action: createTag) {
@@ -38,7 +39,7 @@ public struct ManageTagsView: View {
 						}
 					}
 				}
-				Section(header: Text("All Tags")) {
+				Section(header: Text(L("All Tags"))) {
 					ForEach(tags) { tag in
 						HStack {
 							Text(tag.name ?? "??")
@@ -50,7 +51,7 @@ public struct ManageTagsView: View {
 				}
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle("Tags")
+			.navigationTitle(L("Tags"))
 			.toolbar {
 				ToolbarItem(placement: .navigationBarLeading) {
 					Button {
@@ -62,7 +63,7 @@ public struct ManageTagsView: View {
 				}
 			}
 			.alert(isPresented: $duplicateNameAlert) {
-				Alert(title: Text("Tag Already Exists"), message: Text("Choose a unique name for your tag."), dismissButton: .default(Text("Ok!")))
+				Alert(title: Text(L("Tag Already Exists")), message: Text(L("Choose a unique name for your tag.")), dismissButton: .default(Text(L("Ok!"))))
 			}
 		}
 	}

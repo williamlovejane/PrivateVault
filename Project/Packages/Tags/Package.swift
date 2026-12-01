@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "Tags"
 let localPackages: [String] = [
+	"Shared",
 	"Middleware",
 	"Persistence",
 	"SharedUI",

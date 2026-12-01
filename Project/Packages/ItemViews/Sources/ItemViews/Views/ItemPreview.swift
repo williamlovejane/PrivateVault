@@ -8,6 +8,13 @@
 import Persistence
 import SwiftUI
 
+/// Shared icon metrics so every icon type (file, website, folder) occupies the
+/// exact same square area inside a gallery cell.
+public enum GalleryIconMetrics {
+	/// Inset between the icon and its square cell.
+	public static let inset: CGFloat = 2
+}
+
 public struct ItemPreview: View {
 	let item: StoredItem
 	

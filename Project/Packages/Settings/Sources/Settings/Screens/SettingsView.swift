@@ -5,6 +5,7 @@
 //  Created by Ian Manor on 20/02/21.
 //
 
+import Shared
 import LocalAuthentication
 import LockScreen
 import Middleware
@@ -14,6 +15,7 @@ import UIToolKit
 public struct SettingsView: View {
 	@EnvironmentObject private var settings: UserSettings
 	@EnvironmentObject private var passcodeManager: PasscodeManager
+	@EnvironmentObject private var language: LanguageManager
 	@Environment(\.dismiss) var dismiss
 
 	let biometricsContext = LAContext()
@@ -40,10 +42,10 @@ public struct SettingsView: View {
 	public var body: some View {
 		NavigationStack {
 			Form {
-				Section(header: Text("Security")) {
+				Section(header: Text(L("Security"))) {
 					if biometricSupported {
 						HStack {
-							Text(biometricTitle)
+							Text(L(biometricTitle))
 							Spacer()
 							Toggle("", isOn: $settings.biometrics)
 						}
@@ -51,7 +53,7 @@ public struct SettingsView: View {
 					HStack {
 						Stepper(value: $settings.maxAttempts, in: 1 ... 10) {
 							HStack {
-								Text("Attempt Limit")
+								Text(L("Attempt Limit"))
 								Text("\(settings.maxAttempts)")
 							}
 						}
@@ -60,7 +62,7 @@ public struct SettingsView: View {
 						resetPasscode = true
 					} label: {
 						HStack {
-							Text("Reset Passcode")
+							Text(L("Reset Passcode"))
 								.foregroundColor(.primary)
 							Spacer()
 							Image(systemName: "chevron.right")
@@ -71,13 +73,13 @@ public struct SettingsView: View {
 					if passcodeManager.decoyPasscodeSet {
 						HStack {
 							VStack(alignment: .leading, spacing: 2) {
-								Text("Decoy Passcode")
-								Text("Unlocks an empty vault")
+								Text(L("Decoy Passcode"))
+								Text(L("Unlocks an empty vault"))
 									.font(.caption)
 									.foregroundColor(.secondary)
 							}
 							Spacer()
-							Button("Remove") {
+							Button(L("Remove")) {
 								passcodeManager.clearDecoyPasscode()
 							}
 							.foregroundColor(.red)
@@ -87,7 +89,7 @@ public struct SettingsView: View {
 							setDecoyPasscode = true
 						} label: {
 							HStack {
-								Text("Set Decoy Passcode")
+								Text(L("Set Decoy Passcode"))
 									.foregroundColor(.primary)
 								Spacer()
 								Image(systemName: "chevron.right")
@@ -97,52 +99,70 @@ public struct SettingsView: View {
 						}
 					}
 				}
-				Section(header: Text("General")) {
+				Section(header: Text(L("General"))) {
+					Picker(L("Language"), selection: $language.language) {
+						ForEach(AppLanguage.allCases) { option in
+							Text(L(option.title))
+								.tag(option)
+						}
+					}
 					Toggle(isOn: $settings.sound) {
-						Text("Sound")
+						Text(L("Sound"))
 					}
 				Toggle(isOn: $settings.hapticFeedback) {
-					Text("Haptic Feedback")
+					Text(L("Haptic Feedback"))
+				}
+				VStack(alignment: .leading, spacing: 6) {
+					HStack {
+						Text(L("Icon Size"))
+						Spacer()
+						Text("\(Int((settings.iconSize * 100).rounded()))%")
+							.foregroundColor(.secondary)
+					}
+					Slider(value: $settings.iconSize,
+					       in: UserSettings.iconSizeRange,
+					       step: 0.05)
+				}
+				Picker(L("Layout"), selection: $settings.layout) {
+					Text(L("Grid")).tag(GalleryLayout.grid)
+					Text(L("List")).tag(GalleryLayout.list)
 				}
 				Button {
 					dismiss()
 					settings.appMode = .browser
 				} label: {
 						HStack {
-							Label("Web Browser", systemImage: "globe")
+							Label(L("Web Browser"), systemImage: "globe")
 							Spacer()
 						}
 					}
 					NavigationLink(destination: StorageInspectorView()) {
 						HStack {
-							Label("Storage & Files", systemImage: "internaldrive")
+							Label(L("Storage & Files"), systemImage: "internaldrive")
 							Spacer()
 						}
 					}
 				}
-				Section(header: Text("iCloud")) {
-					CloudSyncStatusRow()
-				}
-				Section(header: Text("Legal")) {
+				Section(header: Text(L("Legal"))) {
 					NavigationLink(destination: AboutView()) {
-						Text("About")
+						Text(L("About"))
 					}
 					NavigationLink(destination: SettingsLicenseView()) {
-						Text("License")
+						Text(L("License"))
 					}
 					NavigationLink(destination: SettingsPrivacyView()) {
-						Text("Privacy")
+						Text(L("Privacy"))
 					}
 				}
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle("Settings")
+			.navigationTitle(L("Settings"))
 			.navigationDestination(isPresented: $resetPasscode) { resetView }
 			.navigationDestination(isPresented: $setDecoyPasscode) { decoyView }
-			.alert("Decoy Can't Match Passcode", isPresented: $showDecoyConflict) {
-				Button("OK", role: .cancel) {}
+			.alert(Text(L("Decoy Can't Match Passcode")), isPresented: $showDecoyConflict) {
+				Button(L("OK"), role: .cancel) {}
 			} message: {
-				Text("The decoy passcode must be different from your real passcode. Please choose another one.")
+				Text(L("The decoy passcode must be different from your real passcode. Please choose another one."))
 			}
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
@@ -162,8 +182,10 @@ public struct SettingsView: View {
 			passcodeManager.passcodeLength = newLength
 			passcodeManager.passcode = newCode
 			resetPasscode = false
+		} onCancel: {
+			resetPasscode = false
 		}
-		.navigationBarTitle(Text("Reset"), displayMode: .inline)
+		.navigationBarTitle(Text(L("Reset")), displayMode: .inline)
 	}
 
 	var decoyView: some View {
@@ -177,14 +199,16 @@ public struct SettingsView: View {
 			}
 			passcodeManager.decoyPasscode = newCode
 			setDecoyPasscode = false
+		} onCancel: {
+			setDecoyPasscode = false
 		}
-		.navigationBarTitle(Text("Decoy Passcode"), displayMode: .inline)
+		.navigationBarTitle(Text(L("Decoy Passcode")), displayMode: .inline)
 	}
 
 	var footer: some View {
 		HStack {
 			Spacer()
-			Text("Version \(version)")
+			Text(String(format: L("Version %@"), version))
 				.font(.footnote)
 				.foregroundColor(Color(.secondaryLabel))
 			Spacer()
@@ -207,5 +231,6 @@ struct SettingsView_Previews: PreviewProvider {
 		SettingsView()
 			.environmentObject(UserSettings())
 			.environmentObject(PasscodeManager())
+			.environmentObject(LanguageManager.shared)
 	}
 }

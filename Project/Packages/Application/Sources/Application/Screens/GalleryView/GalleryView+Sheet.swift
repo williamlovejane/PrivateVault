@@ -27,6 +27,7 @@ extension GalleryView {
 			case let .editFolder(folder): EditFolderView(folder: folder)
 			case let .folderSelection(item): FolderSelectionView(item: item)
 			case .addURL: AddURLView()
+			case .downloads: DownloadListView()
 			case let .batchFolderSelection(items):
 				BatchFolderSelectionView(items: items.map { $0 }) {
 					withAnimation {

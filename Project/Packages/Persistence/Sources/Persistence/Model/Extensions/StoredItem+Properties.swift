@@ -6,10 +6,21 @@
 //
 
 import SwiftUI
+import UIKit
 
 public extension StoredItem {
 	func generatePreview() -> Image? {
-		previewData.flatMap(UIImage.init).map(Image.init)
+		guard let data = previewData, let image = UIImage(data: data) else { return nil }
+		switch dataType {
+		case .url:
+			// Website icons are normalized on the fly: older entries were saved
+			// with transparent margins or as wide banners, which made them look
+			// smaller than folder and file icons in the grid.
+			let normalized = image.trimmingTransparentEdges().squareFilling(200) ?? image
+			return Image(uiImage: normalized)
+		default:
+			return Image(uiImage: image)
+		}
 	}
 	
 	var searchText: String {

@@ -3,13 +3,14 @@
 //  PrivateVault
 //
 //  A full-screen video player with the gestures people expect from a photo
-//  viewer: left-side vertical swipe = volume, right-side vertical swipe =
-//  brightness, horizontal swipe = seek. It also follows device orientation
-//  (the app delegate opens landscape while this view is presented).
+//  viewer: horizontal swipe = seek, vertical swipe on the right half =
+//  brightness, downward swipe on the left half = drag the video down and
+//  close it. It also follows device orientation (the app delegate opens
+//  landscape while this view is presented).
 //
 
+import Shared
 import AVFoundation
-import MediaPlayer
 import Persistence
 import SwiftUI
 import UIKit
@@ -45,6 +46,13 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 
 	private let player = AVPlayer()
 	private let playerLayer = AVPlayerLayer()
+	/// Everything the user sees lives in this container. It is the only view
+	/// that gets transformed while dragging: the controller's own view is
+	/// laid out by SwiftUI (it hosts this controller), and setting a
+	/// transform on a view whose frame is managed from the outside makes
+	/// UIKit re-derive its position from the transform — which showed up as
+	/// the video "jumping back to the top" when the finger lifted.
+	private let contentView = UIView()
 	private var timeObserver: Any?
 	private var endObserver: NSObjectProtocol?
 	private var duration: Double = 0
@@ -59,23 +67,27 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 	private let seekSlider = UISlider()
 
 	private let hudView = UIView()
-	private let hudIcon = UIImageView(image: UIImage(systemName: "speaker.wave.2.fill"))
+	private let hudIcon = UIImageView(image: UIImage(systemName: "clock"))
 	private let hudLabel = UILabel()
 	private var hudWorkItem: DispatchWorkItem?
-
-	// MPVolumeView is the only public way to change the system volume.
-	private let volumeView = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 1, height: 1))
 
 	private let panRecognizer = UIPanGestureRecognizer()
 	private let tapRecognizer = UITapGestureRecognizer()
 
-	private enum GestureMode { case none, volume, brightness, seek }
+	private enum GestureMode { case none, seek, dismiss, brightness }
 	private var gestureMode: GestureMode = .none
 	private var chromeHidden = false
-	private var gestureStart = CGPoint.zero
-	private var startVolume: Float = 0
-	private var startBrightness: CGFloat = 0
 	private var startTime: Double = 0
+	/// Where the pan started, so the first movement can pick the gesture by
+	/// region (left = close, right = brightness).
+	private var gestureStart: CGPoint = .zero
+	private var startBrightness: CGFloat = 0
+	/// Horizontal translation and playback position captured when the seek
+	/// gesture is actually recognized, so the distance needed to detect the
+	/// swipe doesn't count as a jump.
+	private var seekAnchorTranslation: CGFloat = 0
+	private var seekAnchorTime: Double = 0
+	private var lastSeekTarget: Double = 0
 
 	public init(store: DiskStore, selection: QuickLookView.Selection) {
 		self.store = store
@@ -103,10 +115,9 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 
 		playerLayer.player = player
 		playerLayer.videoGravity = .resizeAspect
-		view.layer.insertSublayer(playerLayer, at: 0)
-
-		volumeView.alpha = 0.01
-		view.addSubview(volumeView)
+		contentView.backgroundColor = .black
+		view.addSubview(contentView)
+		contentView.layer.addSublayer(playerLayer)
 
 		setupChrome()
 		setupGestures()
@@ -129,7 +140,13 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 
 	override public func viewDidLayoutSubviews() {
 		super.viewDidLayoutSubviews()
-		playerLayer.frame = view.bounds
+		// `frame` is undefined while a transform is applied, so drop the
+		// drag transform for the duration of the layout and put it back.
+		let savedTransform = contentView.transform
+		contentView.transform = .identity
+		contentView.frame = view.bounds
+		contentView.transform = savedTransform
+		playerLayer.frame = contentView.bounds
 
 		let top = view.safeAreaInsets.top
 		let bottom = view.safeAreaInsets.bottom
@@ -161,9 +178,8 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 	private func setupChrome() {
 		topBar.backgroundColor = UIColor.black.withAlphaComponent(0.45)
 		bottomBar.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-		view.addSubview(topBar)
-		view.addSubview(bottomBar)
-
+		contentView.addSubview(topBar)
+		contentView.addSubview(bottomBar)
 		listButton.setTitle("List", for: .normal)
 		listButton.setImage(UIImage(systemName: "list.bullet"), for: .normal)
 		listButton.tintColor = .white
@@ -210,7 +226,7 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 		hudLabel.textAlignment = .center
 		hudLabel.frame = CGRect(x: 0, y: 54, width: 150, height: 24)
 		hudView.addSubview(hudLabel)
-		view.addSubview(hudView)
+		contentView.addSubview(hudView)
 	}
 
 	private func setupGestures() {
@@ -402,68 +418,146 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 	// MARK: - Gestures
 
 	@objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-		let point = recognizer.location(in: view)
 		let translation = recognizer.translation(in: view)
+		let velocity = recognizer.velocity(in: view)
 
 		switch recognizer.state {
 		case .began:
-			gestureStart = point
 			gestureMode = .none
-			startVolume = currentVolume
-			startBrightness = UIScreen.main.brightness
+			gestureStart = recognizer.location(in: view)
 			startTime = player.currentTime().seconds
+			lastSeekTarget = startTime.isFinite ? startTime : 0
+			startBrightness = UIScreen.main.brightness
 
 		case .changed:
 			if gestureMode == .none {
 				if abs(translation.x) > 24 && abs(translation.x) > abs(translation.y) {
 					gestureMode = .seek
-				} else if abs(translation.y) > 16 {
-					gestureMode = gestureStart.x < view.bounds.midX ? .volume : .brightness
+					// Re-anchor at the moment the swipe is recognized: the 24pt
+					// needed to tell a seek from a vertical gesture must not
+					// immediately skip several seconds.
+					let current = player.currentTime().seconds
+					seekAnchorTime = current.isFinite ? current : startTime
+					seekAnchorTranslation = translation.x
+					lastSeekTarget = seekAnchorTime
+				} else if abs(translation.y) > 16 && abs(translation.y) > abs(translation.x) {
+					// Right half adjusts brightness in both directions; the
+					// left half is free, so it closes the player on a downward
+					// drag instead of the removed volume gesture.
+					if gestureStart.x > view.bounds.midX {
+						gestureMode = .brightness
+					} else if translation.y > 0 {
+						gestureMode = .dismiss
+					} else {
+						return
+					}
 				} else {
 					return
 				}
 			}
 
 			switch gestureMode {
-			case .volume:
-				let value = min(max(startVolume - Float(translation.y / view.bounds.height), 0), 1)
-				setSystemVolume(value)
-				showHUD(systemImage: "speaker.wave.2.fill", text: "\(Int(value * 100))%")
+			case .seek:
+				guard duration > 0, seekAnchorTime.isFinite else { return }
+				let delta = Double(translation.x - seekAnchorTranslation)
+				let target = min(max((seekAnchorTime + delta * seekSecondsPerPoint).rounded(), 0), duration)
+				// Steps are whole seconds, so tiny finger movements don't flood
+				// the player with useless seeks.
+				guard abs(target - lastSeekTarget) >= 1 else { return }
+				lastSeekTarget = target
+				player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+				showHUD(systemImage: "clock", text: "\(formatTime(target)) / \(formatTime(duration))")
 
 			case .brightness:
 				let value = min(max(startBrightness - translation.y / view.bounds.height, 0), 1)
 				UIScreen.main.brightness = value
 				showHUD(systemImage: "sun.max.fill", text: "\(Int(value * 100))%")
 
-			case .seek:
-				guard duration > 0, startTime.isFinite else { return }
-				let target = min(max(startTime + Double(translation.x / view.bounds.width) * duration, 0), duration)
-				player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-				showHUD(systemImage: "clock", text: "\(formatTime(target)) / \(formatTime(duration))")
+			case .dismiss:
+				updateDismissDrag(translation: translation)
 
 			case .none:
 				break
 			}
 
 		case .ended, .cancelled:
+			let finishedMode = gestureMode
 			gestureMode = .none
+			switch finishedMode {
+			case .seek, .brightness:
+				// The HUD sits in the middle of the screen, so it must not keep
+				// covering the video after the finger lifts.
+				hideHUD()
+			case .dismiss:
+				let shouldClose = translation.y > 140 || velocity.y > 900
+				if shouldClose {
+					finishDismissDrag(velocity: velocity)
+				} else {
+					cancelDismissDrag()
+				}
+			case .none:
+				break
+			}
 
 		@unknown default:
 			break
 		}
 	}
 
-	private var currentVolume: Float {
-		let volume = AVAudioSession.sharedInstance().outputVolume
-		return volume.isFinite ? volume : 0.5
+	/// Follows the finger while the video is dragged down: the content
+	/// slides down, shrinks slightly and gets rounded corners.
+	private func updateDismissDrag(translation: CGPoint) {
+		let offset = max(translation.y, 0)
+		let progress = min(offset / 320, 1)
+		let scale = 1 - progress * 0.06
+		contentView.transform = CGAffineTransform(translationX: 0, y: offset)
+			.scaledBy(x: scale, y: scale)
+		contentView.layer.cornerRadius = 26 * progress
+		contentView.layer.masksToBounds = true
+		contentView.alpha = 1 - progress * 0.25
 	}
 
-	private var systemVolumeSlider: UISlider? {
-		volumeView.subviews.compactMap { $0 as? UISlider }.first
+	private func cancelDismissDrag() {
+		UIView.animate(withDuration: 0.32,
+		               delay: 0,
+		               usingSpringWithDamping: 0.86,
+		               initialSpringVelocity: 0.5) {
+			self.contentView.transform = .identity
+			self.contentView.alpha = 1
+			self.contentView.layer.cornerRadius = 0
+		} completion: { _ in
+			self.contentView.layer.masksToBounds = false
+		}
 	}
 
-	private func setSystemVolume(_ value: Float) {
-		systemVolumeSlider?.value = min(max(value, 0), 1)
+	/// Closes the player without a full-screen drop. Moving the content a
+	/// whole screen height looked like a brand new video sliding in from
+	/// the top; instead the card keeps drifting a short distance in the
+	/// direction of the swipe while it dissolves.
+	private func finishDismissDrag(velocity: CGPoint) {
+		let current = max(contentView.transform.ty, 0)
+		let extra: CGFloat = 90
+		let speed = max(abs(velocity.y), 200)
+		let duration = min(max(Double(extra / speed) * 1.8, 0.18), 0.28)
+		UIView.animate(withDuration: duration,
+		               delay: 0,
+		               options: [.curveEaseOut]) {
+			self.contentView.transform = CGAffineTransform(translationX: 0, y: current + extra)
+				.scaledBy(x: 0.92, y: 0.92)
+			self.contentView.alpha = 0
+		} completion: { _ in
+			self.dismiss(animated: false)
+		}
+	}
+
+	/// Seconds moved per point of horizontal drag. Long videos scale up so a
+	/// full swipe still covers a useful span, but the value is capped so the
+	/// smallest movement is always roughly a one-second nudge instead of a
+	/// ten-second jump.
+	private var seekSecondsPerPoint: Double {
+		guard duration > 0, view.bounds.width > 0 else { return 1 }
+		let proportional = duration / Double(view.bounds.width) / 8
+		return min(max(proportional, 0.2), 1.0)
 	}
 
 	private func showHUD(systemImage: String, text: String) {
@@ -476,6 +570,16 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 		}
 		hudWorkItem = work
 		DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+	}
+
+	/// Fades the HUD out right away instead of waiting for the usual timeout.
+	private func hideHUD() {
+		hudWorkItem?.cancel()
+		hudWorkItem = nil
+		guard hudView.alpha > 0 else { return }
+		UIView.animate(withDuration: 0.15) {
+			self.hudView.alpha = 0
+		}
 	}
 
 	// MARK: - Teardown
@@ -535,7 +639,7 @@ private struct VideoPlaylistView: View {
 							Text(entries[index].title)
 								.lineLimit(1)
 							if index == selected {
-								Text("Now Playing")
+								Text(L("Now Playing"))
 									.font(.caption)
 									.foregroundColor(.blue)
 							}
@@ -549,9 +653,9 @@ private struct VideoPlaylistView: View {
 					.padding(.vertical, 2)
 				}
 			}
-			.navigationTitle("Videos")
+			.navigationTitle(L("Videos"))
 			.navigationBarItems(trailing: Button { onDismiss() } label: {
-				Label("Done", systemImage: "chevron.down")
+				Label(L("Done"), systemImage: "chevron.down")
 			})
 		}
 		.navigationViewStyle(.stack)

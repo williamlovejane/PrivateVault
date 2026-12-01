@@ -22,24 +22,25 @@ public struct InputDisplay: View {
 	}
 	
 	public var body: some View {
-		HStack(spacing: 0) {
-			Spacer()
+		let dotColor = displayColor ?? textColor
+		return HStack(spacing: 14) {
 			ForEach(0 ..< codeLength, id: \.self) { index in
-				Group {
-					Text(index < input.count ? "●" : "○")
-					Spacer()
-				}
-				.font(.largeTitle)
-				.foregroundColor(textColor)
-				.transition(.scale(scale: .ulpOfOne, anchor: .trailing))
+				let filled = index < input.count
+				Circle()
+					.fill(filled ? dotColor : Color.clear)
+					.overlay(
+						Circle()
+							.stroke(dotColor.opacity(filled ? 0 : 0.65), lineWidth: 1.5)
+					)
+					.frame(width: 14, height: 14)
+					.scaleEffect(filled ? 1.0 : 0.9)
+					.animation(.spring(response: 0.2, dampingFraction: 0.7), value: input.count)
 			}
 		}
-		.padding(.vertical, 20)
-		.tintedGlass(
-			displayColor?.opacity(0.2) ?? Color(.tertiarySystemFill),
-			in: RoundedRectangle(cornerRadius: 20, style: .continuous),
-			interactive: false
-		)
+		.padding(.horizontal, 22)
+		.padding(.vertical, 16)
+		.lockGlass(dotColor, in: Capsule(style: .continuous), interactive: false)
+		.shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 4)
 	}
 }
 

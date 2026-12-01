@@ -19,6 +19,9 @@ public struct GalleryGridView<M: View, N: View>: View {
 	@Binding var selectedItems: Set<StoredItem>
 	
 	let selection: (StoredItem, [StoredItem]) -> Void
+	/// Invoked when the gallery is pulled down while already at the top.
+	/// Used to summon the full browser.
+	let onPullDown: () -> Void
 	let contextMenu: (StoredItem) -> M
 	let folderContextMenu: (Folder) -> N
 	
@@ -43,10 +46,11 @@ public struct GalleryGridView<M: View, N: View>: View {
 		items.filter(filter.apply).sorted(by: settings.sort.apply)
 	}
 	
-	public init(multipleSelection: Binding<Bool>, selectedItems: Binding<Set<StoredItem>>, folder: Folder?, selection: @escaping (StoredItem, [StoredItem]) -> Void, contextMenu: @escaping (StoredItem) -> M, folderContextMenu: @escaping (Folder) -> N) {
+	public init(multipleSelection: Binding<Bool>, selectedItems: Binding<Set<StoredItem>>, folder: Folder?, selection: @escaping (StoredItem, [StoredItem]) -> Void, onPullDown: @escaping () -> Void = {}, contextMenu: @escaping (StoredItem) -> M, folderContextMenu: @escaping (Folder) -> N) {
 		self._multipleSelection = multipleSelection
 		self._selectedItems = selectedItems
 		self.selection = selection
+		self.onPullDown = onPullDown
 		self.contextMenu = contextMenu
 		self.folderContextMenu = folderContextMenu
 		let itemsPredicate = NSPredicate(format: "folder == %@", folder ?? NSNull())
@@ -58,28 +62,32 @@ public struct GalleryGridView<M: View, N: View>: View {
 	
 	public var body: some View {
 		if items.isEmpty && folders.isEmpty && folder != nil {
-			ZStack {
-				Color.clear
+			emptyState {
 				EmptyFolderView()
 					.frame(maxWidth: 280)
-					.transition(.opacity)
 			}
 		} else if items.isEmpty && folders.isEmpty {
-			ZStack {
-				Color.clear
+			emptyState {
 				EmptyGalleryView()
 					.frame(maxWidth: 280)
-					.transition(.opacity)
 			}
 		} else if filteredItems.isEmpty && folders.isEmpty {
-			ZStack {
-				Color.clear
+			emptyState {
 				FilteredGalleryView {
 					withAnimation { filter.clear() }
 				}
 				.frame(maxWidth: 280)
-				.transition(.opacity)
 			}
+		} else if settings.layout == .list {
+			GalleryListView(folders: sortedFolders,
+			                items: filteredItems,
+			                multipleSelection: $multipleSelection,
+			                selectedItems: $selectedItems,
+			                selectFolder: { appState.currentFolder = $0 },
+			                selectItem: { self.selection($0, filteredItems) },
+			                onPullDown: onPullDown,
+			                contextMenu: contextMenu,
+			                folderContextMenu: folderContextMenu)
 		} else {
 			ScrollView {
 				// Folders and items share a single grid so they flow together
@@ -101,12 +109,30 @@ public struct GalleryGridView<M: View, N: View>: View {
 				.padding(4)
 				.padding(.bottom, 69)
 			}
+			.refreshable { onPullDown() }
 		}
 	}
 	
 	func selection(for item: StoredItem) -> GalleryGridCell.Selection {
 		guard multipleSelection else { return .disabled }
 		return selectedItems.contains(item) ? .selected : .unselected
+	}
+
+	/// Empty galleries are wrapped in a scroll view so the pull-down gesture
+	/// (which summons the browser) keeps working when there is nothing to show.
+	private func emptyState<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+		let placeholder = content()
+		return GeometryReader { proxy in
+			ScrollView {
+				ZStack {
+					Color.clear
+					placeholder
+				}
+				.frame(maxWidth: .infinity)
+				.frame(minHeight: proxy.size.height + 1)
+			}
+			.refreshable { onPullDown() }
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import PackageDescription
 
 let name = "Settings"
 let localPackages: [String] = [
+	"Shared",
 	"LockScreen",
 	"Middleware",
 	"Persistence",

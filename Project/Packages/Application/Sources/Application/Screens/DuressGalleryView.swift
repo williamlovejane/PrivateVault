@@ -15,8 +15,10 @@
 //  here must not be possible.
 //
 
+import Shared
 import Gallery
 import ImportScreens
+import Middleware
 import PhotosUI
 import SharedUI
 import SwiftUI
@@ -101,10 +103,10 @@ struct DuressGalleryView: View {
 				}
 			}
 		}
-		.alert("New Folder", isPresented: $showNewFolderAlert) {
+		.alert(Text(L("New Folder")), isPresented: $showNewFolderAlert) {
 			TextField("Folder name", text: $newFolderName)
-			Button("Cancel", role: .cancel) { newFolderName = "" }
-			Button("Create") {
+			Button(L("Cancel"), role: .cancel) { newFolderName = "" }
+			Button(L("Create")) {
 				let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
 				withAnimation {
 					items.append(.folder(name: name.isEmpty ? "New Folder" : name))
@@ -208,7 +210,7 @@ struct DuressGalleryView: View {
 			Image(systemName: "folder")
 				.font(.system(size: 70))
 				.foregroundColor(Color(.tertiaryLabel))
-			Text("This folder is empty")
+			Text(L("This folder is empty"))
 				.font(.title2)
 				.foregroundColor(Color(.secondaryLabel))
 			Spacer()
@@ -229,11 +231,14 @@ struct DuressGalleryView: View {
 		case .website:
 			// No browser in the decoy vault; inert entry point.
 			break
+		case .folder:
+			showNewFolderAlert = true
 		}
 	}
 }
 
 private struct DecoyGridCell: View {
+	@EnvironmentObject private var settings: UserSettings
 	let item: DecoyItem
 
 	var body: some View {
@@ -244,10 +249,12 @@ private struct DecoyGridCell: View {
 					Image(uiImage: thumbnail)
 						.resizable()
 						.scaledToFill()
+						.scaleEffect(CGFloat(settings.iconSize))
 				} else {
 					Image(systemName: item.systemImageName)
 						.font(.system(size: 34))
 						.foregroundColor(item.isFolder ? .orange : .secondary)
+						.scaleEffect(CGFloat(settings.iconSize))
 				}
 			}
 			.aspectRatio(1, contentMode: .fill)
@@ -263,10 +270,11 @@ private struct DecoyGridCell: View {
 	}
 }
 
-struct DuressGalleryView_Previews: PreviewProvider {
+	struct DuressGalleryView_Previews: PreviewProvider {
 	static var previews: some View {
 		NavigationView {
 			DuressGalleryView(isLocked: .constant(false))
+				.environmentObject(UserSettings())
 		}
 	}
 }

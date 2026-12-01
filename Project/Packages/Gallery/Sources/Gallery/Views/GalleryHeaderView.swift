@@ -11,83 +11,52 @@ import SharedUI
 import SwiftUI
 
 public struct GalleryHeaderView: View {
-	enum ViewState {
-		case navigation
-		case search
-		
-		var other: ViewState {
-			switch self {
-			case .navigation: return .search
-			case .search: return .navigation
-			}
-		}
-	}
-	
-	@State var state: ViewState = .navigation
+	/// Whether the search bar is shown instead of the folder breadcrumb.
+	/// The toggle lives on the bottom bar, not in this header.
+	@Binding var isSearching: Bool
 	@Binding var text: String
 	var placeholder: String?
-	
-	public init(text: Binding<String>, placeholder: String? = nil) {
-		self.init(state: .navigation, text: text, placeholder: placeholder)
-	}
-	
-	init(state: ViewState, text: Binding<String>, placeholder: String? = nil) {
-		self._state = State(initialValue: state)
+	var leadingInset: CGFloat = 0
+
+	public init(isSearching: Binding<Bool>, text: Binding<String>, placeholder: String? = nil, leadingInset: CGFloat = 0) {
+		self._isSearching = isSearching
 		self._text = text
 		self.placeholder = placeholder
+		self.leadingInset = leadingInset
 	}
-	
+
 	public var body: some View {
-		HStack {
-			ZStack {
+		ZStack {
+			SearchBarView(text: $text, placeholder: placeholder)
+				.opacity(0)
+				.disabled(true)
+			if isSearching {
 				SearchBarView(text: $text, placeholder: placeholder)
-					.opacity(0)
-					.disabled(true)
-				switch state {
-				case .navigation:
-					FolderNavigationView()
-						.transition(.asymmetric(insertion: .move(edge: .leading),
-						                        removal: .move(edge: .trailing))
-								.combined(with: .opacity)
-								.animation(.linear))
-				case .search:
-					SearchBarView(text: $text, placeholder: placeholder)
-						.transition(.asymmetric(insertion: .move(edge: .trailing),
-						                        removal: .move(edge: .leading))
-								.combined(with: .opacity)
-								.animation(.linear))
-				}
+					.transition(.asymmetric(insertion: .move(edge: .trailing),
+					                        removal: .move(edge: .leading))
+							.combined(with: .opacity)
+							.animation(.linear))
+			} else {
+				FolderNavigationView()
+					.transition(.asymmetric(insertion: .move(edge: .leading),
+					                        removal: .move(edge: .trailing))
+							.combined(with: .opacity)
+							.animation(.linear))
 			}
-			Button(action: toggleState) {
-				switch state {
-				case .navigation:
-					Image(systemName: "magnifyingglass")
-						.transition(.scale)
-				case .search:
-					Image(systemName: "chevron.forward.square")
-						.transition(.scale)
-				}
-			}
-			.font(.title2)
 		}
+		.padding(.leading, leadingInset)
 		.padding(.horizontal, 16)
 		.padding(.vertical, 8)
-	}
-	
-	private func toggleState() {
-		withAnimation {
-			state = state.other
-		}
 	}
 }
 
 struct GalleryHeaderView_Previews: PreviewProvider {
 	static var previews: some View {
-		GalleryHeaderView(state: .navigation, text: .constant("Hello"))
+		GalleryHeaderView(isSearching: .constant(false), text: .constant("Hello"))
 			.environmentObject(AppState())
 			.previewLayout(.sizeThatFits)
-		
-		GalleryHeaderView(state: .search, text: .constant("Hello"))
+
+		GalleryHeaderView(isSearching: .constant(true), text: .constant("Hello"))
 			.environmentObject(AppState())
 			.previewLayout(.sizeThatFits)
 	}
