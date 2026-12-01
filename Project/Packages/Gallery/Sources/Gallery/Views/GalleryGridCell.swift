@@ -34,12 +34,22 @@ public struct GalleryGridCell: View {
 		self.selection = selection
 	}
 	
+	private var urlIconInset: CGFloat {
+		guard item.dataType == .url else { return 0 }
+		switch settings.websiteIconSize {
+		case .small: return 28
+		case .medium: return 10
+		case .large: return 0
+		}
+	}
+	
 	public var body: some View {
 		VStack(alignment: .leading) {
 			ZStack(alignment: .topTrailing) {
 				Color.clear.aspectRatio(1, contentMode: .fill)
 					.overlay(
 						ItemPreview(item: item)
+							.padding(urlIconInset)
 					)
 					.clipped()
 				ItemSelectionView(selected: selection == .selected)

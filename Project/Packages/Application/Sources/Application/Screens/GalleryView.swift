@@ -74,7 +74,6 @@ struct GalleryView: View {
 			.sheet(item: $currentSheet, content: sheetFor)
 			processingView
 		}
-		.navigationTitle("Vault")
 		.toolbar {
 			leadingButtons
 			trailingButton

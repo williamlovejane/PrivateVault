@@ -7,8 +7,10 @@
 
 import CoreData
 import Persistence
+import PhotosUI
 import SharedUI
 import SwiftUI
+import UIKit
 
 public struct ItemEditView: View {
 	@EnvironmentObject private var persistenceController: PersistenceManager
@@ -17,6 +19,8 @@ public struct ItemEditView: View {
 	var tags: FetchedResults<Tag>
 
 	@ObservedObject var item: StoredItem
+	@State private var pickedPhoto: PhotosPickerItem?
+	@State private var isFetchingIcon = false
 	
 	public init(item: StoredItem) {
 		self.item = item
@@ -27,6 +31,29 @@ public struct ItemEditView: View {
 			List {
 				Section(header: Text("Name")) {
 					TextField("Name", text: $item.name.default(""))
+				}
+				if item.dataType == .url {
+					Section(header: Text("Icon")) {
+						HStack(spacing: 16) {
+							iconPreview
+								.frame(width: 64, height: 64)
+								.background(Color(.secondarySystemBackground))
+								.cornerRadius(10)
+							PhotosPicker(selection: $pickedPhoto, matching: .images) {
+								Label("Choose", systemImage: "photo")
+							}
+							Button {
+								Task { await fetchIcon() }
+							} label: {
+								if isFetchingIcon {
+									ProgressView()
+								} else {
+									Label("Fetch", systemImage: "arrow.down.circle")
+								}
+							}
+							.disabled(item.remoteUrl == nil || isFetchingIcon)
+						}
+					}
 				}
 				Section(header: Text("Tags")) {
 					ForEach(tags) { tag in
@@ -58,7 +85,44 @@ public struct ItemEditView: View {
 					}
 				}
 			}
+			.onChange(of: pickedPhoto) { _, newItem in
+				guard let newItem else { return }
+				Task {
+					if let data = try? await newItem.loadTransferable(type: Data.self),
+					   let image = UIImage(data: data),
+					   let square = image.square(200) {
+						item.previewData = square.jpegData(compressionQuality: 0.85)
+						PreviewCache.shared.invalidate(item: item)
+					}
+					pickedPhoto = nil
+				}
+			}
 		}
+	}
+
+	@ViewBuilder
+	var iconPreview: some View {
+		if let data = item.previewData, let image = UIImage(data: data) {
+			Image(uiImage: image)
+				.resizable()
+				.scaledToFit()
+				.padding(5)
+		} else {
+			Image(systemName: "link")
+				.font(.title)
+				.foregroundColor(.secondary)
+		}
+	}
+
+	func fetchIcon() async {
+		guard let url = item.remoteUrl else { return }
+		isFetchingIcon = true
+		let result = await WebsiteIconFetcher.fetch(for: url)
+		if let data = result.iconData {
+			item.previewData = data
+			PreviewCache.shared.invalidate(item: item)
+		}
+		isFetchingIcon = false
 	}
 
 	func tagSelected(_ tag: Tag) -> Bool {

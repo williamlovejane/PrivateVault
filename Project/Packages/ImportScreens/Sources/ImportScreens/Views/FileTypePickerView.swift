@@ -17,6 +17,7 @@ public struct FileTypePickerView: View {
 		case document
 		case scan
 		case clipboard
+		case website
 
 		var systemName: String {
 			switch self {
@@ -25,6 +26,7 @@ public struct FileTypePickerView: View {
 			case .document: return "folder"
 			case .scan: return "doc.text.viewfinder"
 			case .clipboard: return "doc.on.clipboard"
+			case .website: return "link"
 			}
 		}
 
@@ -35,6 +37,7 @@ public struct FileTypePickerView: View {
 			case .document: return "Document"
 			case .scan: return "Document Scan"
 			case .clipboard: return "Clipboard"
+			case .website: return "Website"
 			}
 		}
 

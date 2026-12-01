@@ -226,6 +226,9 @@ struct DuressGalleryView: View {
 			// These would require capturing/reading real content. They are
 			// intentionally inert in the decoy vault; the menu still looks real.
 			break
+		case .website:
+			// No browser in the decoy vault; inert entry point.
+			break
 		}
 	}
 }

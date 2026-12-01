@@ -6,6 +6,7 @@
 //
 
 import ItemViews
+import Middleware
 import Persistence
 import SwiftUI
 
@@ -15,6 +16,7 @@ public struct GalleryGridFolderCell: View {
 		case folder
 	}
 
+	@EnvironmentObject private var settings: UserSettings
 	let folder: Folder
 	let style: Style
 
@@ -23,13 +25,21 @@ public struct GalleryGridFolderCell: View {
 		self.style = style
 	}
 	
+	private var compactIconFont: Font {
+		switch settings.folderIconSize {
+		case .small: return .body
+		case .medium: return .title
+		case .large: return .largeTitle
+		}
+	}
+	
 	public var body: some View {
 		switch style {
 		case .compact:
 			HStack {
 				Image(systemName: "folder.fill")
 					.folderStyle()
-					.font(.title)
+					.font(compactIconFont)
 				Text(folder.name ?? "Untitled Folder")
 					.lineLimit(1)
 					.font(.headline)

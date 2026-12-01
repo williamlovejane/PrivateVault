@@ -143,6 +143,7 @@ extension GalleryView {
 		case .document: showFileImporter = true
 		case .scan: currentSheet = .documentScanner
 		case .clipboard: importFromClipboard()
+		case .website: currentSheet = .addURL
 		}
 	}
 	

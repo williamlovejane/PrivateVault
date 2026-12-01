@@ -33,4 +33,12 @@ public class PreviewCache {
 		return image
 	}
 	
+	/// Clears any cached (or failed) preview for an item so a newly fetched or
+	/// manually chosen icon is picked up on the next render.
+	public func invalidate(item: StoredItem) {
+		guard let id = item.id as NSString? else { return }
+		failedIds.remove(id)
+		cache.removeObject(forKey: id)
+	}
+	
 }
