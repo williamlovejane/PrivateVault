@@ -83,9 +83,9 @@ public struct GalleryGridView<M: View, N: View>: View {
 		} else {
 			ScrollView {
 				VStack(spacing: 4) {
-					LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: settings.columns), spacing: 4) {
-						ForEach(sortedFolders) { folder in
-							GalleryGridFolderCell(folder: folder, style: items.isEmpty ? .folder : .compact)
+				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: settings.columns), spacing: 4) {
+					ForEach(sortedFolders) { folder in
+						GalleryGridFolderCell(folder: folder, style: .folder)
 								.onTapGesture {
 									appState.currentFolder = folder
 								}
