@@ -45,15 +45,7 @@ public class UserSettings: ObservableObject {
 	@Published public var appMode: AppMode = AppMode(rawValue: UserDefaults.standard.integer(forKey: .appMode)) ?? .files {
 		didSet { UserDefaults.standard.set(appMode.rawValue, forKey: .appMode) }
 	}
-	
-	@Published public var folderIconSize: IconSizePreference = IconSizePreference(rawValue: UserDefaults.standard.object(forKey: .folderIconSize) as? Int ?? 1) ?? .medium {
-		didSet { UserDefaults.standard.set(folderIconSize.rawValue, forKey: .folderIconSize) }
-	}
-	
-	@Published public var websiteIconSize: IconSizePreference = IconSizePreference(rawValue: UserDefaults.standard.object(forKey: .websiteIconSize) as? Int ?? 1) ?? .medium {
-		didSet { UserDefaults.standard.set(websiteIconSize.rawValue, forKey: .websiteIconSize) }
-	}
-	
+
 	//	Ignored for now
 	@Published public var contentMode: ContentMode = .fit
 	
@@ -73,6 +65,4 @@ private extension String {
 	static let sound = "sound"
 	static let hapticFeedback = "hapticFeedback"
 	static let appMode = "appMode"
-	static let folderIconSize = "folderIconSize"
-	static let websiteIconSize = "websiteIconSize"
 }

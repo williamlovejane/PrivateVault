@@ -5,8 +5,8 @@
 
 import Middleware
 import Persistence
-import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 struct AddURLView: View {
@@ -17,7 +17,7 @@ struct AddURLView: View {
 	@State private var name = ""
 	@State private var iconData: Data?
 	@State private var isFetching = false
-	@State private var pickedPhoto: PhotosPickerItem?
+	@State private var showIconImporter = false
 	@State private var showInvalidAlert = false
 
 	var body: some View {
@@ -47,8 +47,10 @@ struct AddURLView: View {
 							.frame(width: 72, height: 72)
 							.background(Color(.secondarySystemBackground))
 							.cornerRadius(12)
-						PhotosPicker(selection: $pickedPhoto, matching: .images) {
-							Label("Choose Image", systemImage: "photo")
+						Button {
+							showIconImporter = true
+						} label: {
+							Label("Choose File", systemImage: "folder")
 						}
 						if iconData != nil {
 							Button(role: .destructive) {
@@ -66,16 +68,14 @@ struct AddURLView: View {
 				trailing: Button("Add") { addWebsite() }
 					.disabled(normalizedURL == nil)
 			)
-			.onChange(of: pickedPhoto) { _, newItem in
-				guard let newItem else { return }
-				Task {
-					if let data = try? await newItem.loadTransferable(type: Data.self),
-					   let image = UIImage(data: data),
-					   let square = image.square(200) {
-						iconData = square.jpegData(compressionQuality: 0.85)
-					}
-					pickedPhoto = nil
-				}
+			.fileImporter(isPresented: $showIconImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+				guard case let .success(urls) = result, let url = urls.first else { return }
+				let secured = url.startAccessingSecurityScopedResource()
+				defer { if secured { url.stopAccessingSecurityScopedResource() } }
+				guard let data = try? Data(contentsOf: url),
+				      let image = UIImage(data: data),
+				      let square = image.square(200) else { return }
+				iconData = square.jpegData(compressionQuality: 0.85)
 			}
 			.alert("Invalid Address", isPresented: $showInvalidAlert) {
 				Button("OK", role: .cancel) {}

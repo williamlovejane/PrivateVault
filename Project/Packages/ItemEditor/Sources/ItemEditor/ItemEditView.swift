@@ -7,9 +7,9 @@
 
 import CoreData
 import Persistence
-import PhotosUI
 import SharedUI
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 public struct ItemEditView: View {
@@ -19,13 +19,15 @@ public struct ItemEditView: View {
 	var tags: FetchedResults<Tag>
 
 	@ObservedObject var item: StoredItem
-	@State private var pickedPhoto: PhotosPickerItem?
+	@State private var urlDraft = ""
+	@State private var showIconImporter = false
 	@State private var isFetchingIcon = false
-	
+	@State private var showInvalidAddressAlert = false
+
 	public init(item: StoredItem) {
 		self.item = item
 	}
-	
+
 	public var body: some View {
 		NavigationView {
 			List {
@@ -33,14 +35,22 @@ public struct ItemEditView: View {
 					TextField("Name", text: $item.name.default(""))
 				}
 				if item.dataType == .url {
+					Section(header: Text("Address")) {
+						TextField("https://example.com", text: $urlDraft)
+							.keyboardType(.URL)
+							.autocapitalization(.none)
+							.disableAutocorrection(true)
+					}
 					Section(header: Text("Icon")) {
 						HStack(spacing: 16) {
 							iconPreview
 								.frame(width: 64, height: 64)
 								.background(Color(.secondarySystemBackground))
 								.cornerRadius(10)
-							PhotosPicker(selection: $pickedPhoto, matching: .images) {
-								Label("Choose", systemImage: "photo")
+							Button {
+								showIconImporter = true
+							} label: {
+								Label("Choose File", systemImage: "folder")
 							}
 							Button {
 								Task { await fetchIcon() }
@@ -51,7 +61,7 @@ public struct ItemEditView: View {
 									Label("Fetch", systemImage: "arrow.down.circle")
 								}
 							}
-							.disabled(item.remoteUrl == nil || isFetchingIcon)
+							.disabled(isFetchingIcon)
 						}
 					}
 				}
@@ -74,28 +84,35 @@ public struct ItemEditView: View {
 			}
 			.listStyle(InsetGroupedListStyle())
 			.navigationTitle("Edit")
+			.onAppear {
+				if urlDraft.isEmpty {
+					urlDraft = item.remoteUrl?.absoluteString ?? ""
+				}
+			}
 			.toolbar {
 				ToolbarItem(placement: .confirmationAction) {
 					Button {
-						presentationMode.wrappedValue.dismiss()
-						persistenceController.save()
+						applyAddressDraft()
 					}
 					label: {
 						Text("Save")
 					}
 				}
 			}
-			.onChange(of: pickedPhoto) { _, newItem in
-				guard let newItem else { return }
-				Task {
-					if let data = try? await newItem.loadTransferable(type: Data.self),
-					   let image = UIImage(data: data),
-					   let square = image.square(200) {
-						item.previewData = square.jpegData(compressionQuality: 0.85)
-						PreviewCache.shared.invalidate(item: item)
-					}
-					pickedPhoto = nil
-				}
+			.fileImporter(isPresented: $showIconImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+				guard case let .success(urls) = result, let url = urls.first else { return }
+				let secured = url.startAccessingSecurityScopedResource()
+				defer { if secured { url.stopAccessingSecurityScopedResource() } }
+				guard let data = try? Data(contentsOf: url),
+				      let image = UIImage(data: data),
+				      let square = image.square(200) else { return }
+				item.previewData = square.jpegData(compressionQuality: 0.85)
+				PreviewCache.shared.invalidate(item: item)
+			}
+			.alert("Invalid Address", isPresented: $showInvalidAddressAlert) {
+				Button("OK", role: .cancel) {}
+			} message: {
+				Text("Enter a valid web address, for example https://example.com")
 			}
 		}
 	}
@@ -114,7 +131,36 @@ public struct ItemEditView: View {
 		}
 	}
 
+	/// Normalizes the address draft (adds https:// when missing) and returns
+	/// a valid URL, or nil when the text is not a usable web address.
+	func normalizedDraftURL() -> URL? {
+		var text = urlDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !text.isEmpty else { return nil }
+		if !text.contains("://") { text = "https://" + text }
+		guard let url = URL(string: text), let host = url.host, !host.isEmpty else { return nil }
+		return url
+	}
+
+	/// Saves the edited address; if the draft is invalid, shows an alert and
+	/// keeps the editor open so nothing is silently lost.
+	func applyAddressDraft() {
+		if item.dataType == .url {
+			guard let url = normalizedDraftURL() else {
+				showInvalidAddressAlert = true
+				return
+			}
+			item.remoteUrl = url
+		}
+		presentationMode.wrappedValue.dismiss()
+		persistenceController.save()
+	}
+
 	func fetchIcon() async {
+		// Fetch uses the address currently typed in the editor, so the user can
+		// update the URL and immediately re-fetch the icon without saving first.
+		if let url = normalizedDraftURL() {
+			item.remoteUrl = url
+		}
 		guard let url = item.remoteUrl else { return }
 		isFetchingIcon = true
 		let result = await WebsiteIconFetcher.fetch(for: url)

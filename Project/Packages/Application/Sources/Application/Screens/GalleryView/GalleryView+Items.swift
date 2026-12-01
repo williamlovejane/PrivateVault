@@ -53,6 +53,10 @@ extension GalleryView {
 				} else {
 					selectedItems.insert(item)
 				}
+			} else if item.dataType == .url, let url = item.remoteUrl {
+				// Website items open directly in the embedded browser.
+				appState.pendingBrowserURL = url
+				settings.appMode = .browser
 			} else {
 				previewSelection = PreviewSelection(item: item, list: list)
 			}

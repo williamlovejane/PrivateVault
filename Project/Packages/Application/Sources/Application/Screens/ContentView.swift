@@ -37,7 +37,9 @@ struct ContentView: View {
 				if duressMode {
 					DuressGalleryView(isLocked: $appState.isLocked)
 				} else if settings.appMode == .browser {
-					BrowserView { settings.appMode = .files }
+					BrowserView(onExit: { settings.appMode = .files },
+					            initialURL: appState.pendingBrowserURL,
+					            onInitialURLConsumed: { appState.pendingBrowserURL = nil })
 						.navigationBarHidden(true)
 				} else {
 					GalleryView(isLocked: $appState.isLocked)

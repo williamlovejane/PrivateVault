@@ -9,14 +9,22 @@ import WebKit
 public struct BrowserView: View {
 	@StateObject private var store = BrowserStore()
 	private let onExit: () -> Void
+	private let initialURL: URL?
+	private let onInitialURLConsumed: () -> Void
 	@State private var editingAddress = false
 	@State private var addressDraft = ""
 	@State private var showTabs = false
 	@State private var showHistory = false
 	@State private var showShare = false
-	
-	public init(onExit: @escaping () -> Void = {}) { self.onExit = onExit }
-	
+
+	public init(onExit: @escaping () -> Void = {},
+	            initialURL: URL? = nil,
+	            onInitialURLConsumed: @escaping () -> Void = {}) {
+		self.onExit = onExit
+		self.initialURL = initialURL
+		self.onInitialURLConsumed = onInitialURLConsumed
+	}
+
 	public var body: some View {
 		ZStack(alignment: .top) {
 			VStack(spacing: 0) {
@@ -25,7 +33,7 @@ public struct BrowserView: View {
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 				bottomBar
 			}
-			
+
 			if editingAddress {
 				AddressEditView(
 					text: $addressDraft,
@@ -38,6 +46,12 @@ public struct BrowserView: View {
 				)
 				.transition(.move(edge: .top).combined(with: .opacity))
 				.zIndex(1)
+			}
+		}
+		.onAppear {
+			if let url = initialURL {
+				store.openURL(url)
+				onInitialURLConsumed()
 			}
 		}
 		.sheet(isPresented: $showTabs) {
@@ -489,6 +503,17 @@ private final class BrowserStore: ObservableObject {
 		canGoBack = false
 		canGoForward = false
 		save()
+	}
+
+	/// Opens a URL from outside the browser: reuses the current tab when it is
+	/// still blank, otherwise opens a new tab (Chrome-like external navigation).
+	func openURL(_ url: URL) {
+		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+		if currentTab.urlString == "about:blank" {
+			load(url.absoluteString)
+		} else {
+			openInNewTab(url)
+		}
 	}
 	
 	func reloadOrStop() {

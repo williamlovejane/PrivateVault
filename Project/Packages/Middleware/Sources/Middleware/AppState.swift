@@ -6,6 +6,7 @@
 //
 
 import Combine
+import Foundation
 import Persistence
 import Shared
 
@@ -13,7 +14,11 @@ public class AppState: ObservableObject {
 	@Published public var isLocked = !demoSkipPasscode
 	
 	@Published public var currentFolder: Folder?
-	
+
+	/// URL to open in the embedded browser when switching to browser mode
+	/// (e.g. tapping a website item in the gallery).
+	@Published public var pendingBrowserURL: URL?
+
 	@Published public var attemptedToShowReviewPrompt = false
 	
 	public init() {}

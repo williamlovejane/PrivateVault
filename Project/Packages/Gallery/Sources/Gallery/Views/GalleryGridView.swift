@@ -39,14 +39,6 @@ public struct GalleryGridView<M: View, N: View>: View {
 		folders.sorted(by: settings.sort.apply)
 	}
 	
-	var folderGridMinimum: CGFloat {
-		switch settings.folderIconSize {
-		case .small: return 100
-		case .medium: return 150
-		case .large: return 210
-		}
-	}
-	
 	var filteredItems: [StoredItem] {
 		items.filter(filter.apply).sorted(by: settings.sort.apply)
 	}
@@ -91,7 +83,7 @@ public struct GalleryGridView<M: View, N: View>: View {
 		} else {
 			ScrollView {
 				VStack(spacing: 4) {
-					LazyVGrid(columns: [GridItem(.adaptive(minimum: folderGridMinimum, maximum: folderGridMinimum * 1.35), spacing: 4)], spacing: 4) {
+					LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: settings.columns), spacing: 4) {
 						ForEach(sortedFolders) { folder in
 							GalleryGridFolderCell(folder: folder, style: items.isEmpty ? .folder : .compact)
 								.onTapGesture {

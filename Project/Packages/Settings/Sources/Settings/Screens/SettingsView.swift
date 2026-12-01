@@ -104,12 +104,6 @@ public struct SettingsView: View {
 				Toggle(isOn: $settings.hapticFeedback) {
 					Text("Haptic Feedback")
 				}
-				Picker("Folder Icon Size", selection: $settings.folderIconSize) {
-					ForEach(IconSizePreference.allCases) { Text($0.label).tag($0) }
-				}
-				Picker("Website Icon Size", selection: $settings.websiteIconSize) {
-					ForEach(IconSizePreference.allCases) { Text($0.label).tag($0) }
-				}
 				Button {
 					dismiss()
 					settings.appMode = .browser
