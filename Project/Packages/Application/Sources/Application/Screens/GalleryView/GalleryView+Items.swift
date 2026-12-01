@@ -59,6 +59,42 @@ extension GalleryView {
 		}
 	}
 	
+	/// Items currently visible in the grid (current folder + active filters),
+	/// matching what the user sees and can tap.
+	var visibleItems: [StoredItem] {
+		let request = StoredItem.fetchRequest()
+		request.predicate = NSPredicate(format: "folder == %@", currentFolder ?? NSNull())
+		let all = (try? persistenceController.context.fetch(request)) ?? []
+		return all.filter(filter.apply).sorted(by: settings.sort.apply)
+	}
+	
+	var allItemsSelected: Bool {
+		!visibleItems.isEmpty && visibleItems.allSatisfy { selectedItems.contains($0) }
+	}
+	
+	func toggleSelectAll() {
+		withAnimation {
+			if allItemsSelected {
+				selectedItems = []
+			} else {
+				selectedItems = Set(visibleItems)
+			}
+		}
+		guard settings.sound else { return }
+		SoundEffect.open.play()
+	}
+	
+	func moveSelectedItems() {
+		guard !selectedItems.isEmpty else {
+			guard settings.sound else { return }
+			SoundEffect.failure.play()
+			return
+		}
+		currentSheet = .batchFolderSelection(selectedItems)
+		guard settings.sound else { return }
+		SoundEffect.open.play()
+	}
+	
 	func share(_ item: StoredItem) {
 		if item.dataType != .url {
 			diskStore.add(item) { result in

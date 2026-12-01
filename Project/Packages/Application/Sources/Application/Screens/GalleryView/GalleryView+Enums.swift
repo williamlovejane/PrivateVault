@@ -19,6 +19,7 @@ extension GalleryView {
 		case addNewFolder
 		case editFolder(Folder)
 		case folderSelection(Nestable)
+		case batchFolderSelection(Set<StoredItem>)
 		
 		var id: Int {
 			switch self {
@@ -31,6 +32,7 @@ extension GalleryView {
 			case .addNewFolder: return 8
 			case .editFolder: return 9
 			case .folderSelection: return 10
+			case .batchFolderSelection: return 11
 			}
 		}
 	}

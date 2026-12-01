@@ -32,6 +32,12 @@ extension GalleryView {
 		ZStack(alignment: .bottomLeading) {
 			Color.clear
 			HStack {
+				ColorButton(color: .blue, imageName: allItemsSelected ? "checkmark.circle.fill" : "circle") {
+					toggleSelectAll()
+				}
+				ColorButton(color: .green, imageName: "folder.badge.plus") {
+					moveSelectedItems()
+				}
 				ColorButton(color: .red, imageName: "trash") {
 					switch selectedItems.count {
 					case 1:

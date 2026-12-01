@@ -26,6 +26,13 @@ extension GalleryView {
 			case .addNewFolder: NewFolderView()
 			case let .editFolder(folder): EditFolderView(folder: folder)
 			case let .folderSelection(item): FolderSelectionView(item: item)
+			case let .batchFolderSelection(items):
+				BatchFolderSelectionView(items: items.map { $0 }) {
+					withAnimation {
+						self.multipleSelection = false
+						self.selectedItems = []
+					}
+				}
 			}
 		}
 		.ignoresSafeArea()
