@@ -82,26 +82,24 @@ public struct GalleryGridView<M: View, N: View>: View {
 			}
 		} else {
 			ScrollView {
-				VStack(spacing: 4) {
+				// Folders and items share a single grid so they flow together
+				// in the same rows instead of being laid out in separate blocks.
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: settings.columns), spacing: 4) {
 					ForEach(sortedFolders) { folder in
 						GalleryGridFolderCell(folder: folder, style: .folder)
-								.onTapGesture {
-									appState.currentFolder = folder
-								}
-								.contextMenu { folderContextMenu(folder) }
-						}
+							.onTapGesture {
+								appState.currentFolder = folder
+							}
+							.contextMenu { folderContextMenu(folder) }
 					}
-					LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: settings.columns), spacing: 4) {
-						ForEach(filteredItems) { item in
-							GalleryGridCell(item: item, selection: selection(for: item))
-								.onTapGesture { selection(item, filteredItems) }
-								.contextMenu { contextMenu(item) }
-						}
+					ForEach(filteredItems) { item in
+						GalleryGridCell(item: item, selection: selection(for: item))
+							.onTapGesture { selection(item, filteredItems) }
+							.contextMenu { contextMenu(item) }
 					}
-					.padding(.bottom, 69)
 				}
 				.padding(4)
+				.padding(.bottom, 69)
 			}
 		}
 	}

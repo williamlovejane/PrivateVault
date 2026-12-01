@@ -505,15 +505,33 @@ private final class BrowserStore: ObservableObject {
 		save()
 	}
 
-	/// Opens a URL from outside the browser: reuses the current tab when it is
-	/// still blank, otherwise opens a new tab (Chrome-like external navigation).
+	/// Opens a URL from outside the browser. Prefers switching to a tab that
+	/// already shows this site; otherwise reuses the current blank tab, and
+	/// only opens a new tab as a last resort.
 	func openURL(_ url: URL) {
 		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+		if let existing = tabs.first(where: { Self.normalizedURLString($0.urlString) == Self.normalizedURLString(url.absoluteString) }) {
+			selectTab(id: existing.id)
+			return
+		}
 		if currentTab.urlString == "about:blank" {
 			load(url.absoluteString)
 		} else {
 			openInNewTab(url)
 		}
+	}
+
+	/// Normalizes a URL string for comparison: lowercase scheme/host, drop the
+	/// trailing slash on the path and ignore fragments.
+	static func normalizedURLString(_ string: String) -> String {
+		guard var components = URLComponents(string: string) else { return string }
+		components.scheme = components.scheme?.lowercased()
+		components.host = components.host?.lowercased()
+		if components.path.count > 1, components.path.hasSuffix("/") {
+			components.path = String(components.path.dropLast())
+		}
+		components.fragment = nil
+		return components.url?.absoluteString ?? string
 	}
 	
 	func reloadOrStop() {
@@ -803,12 +821,18 @@ private struct TabCard: View {
 				Button { onClose() } label: {
 					Image(systemName: "xmark")
 						.font(.caption2.weight(.bold))
+						.frame(width: 28, height: 28)
+						.background(Color(.tertiarySystemFill), in: Circle())
+						.contentShape(Rectangle())
 				}
+				.buttonStyle(.plain)
 			}
 			.padding(.horizontal, 8)
-			.padding(.vertical, 6)
+			.padding(.vertical, 4)
 			.background(Color(.secondarySystemBackground))
-			
+
+			// Selection is triggered only from the preview area, so the header
+			// close button keeps full priority over taps.
 			ZStack {
 				if let image = image {
 					Image(uiImage: image)
@@ -822,7 +846,9 @@ private struct TabCard: View {
 			}
 			.frame(height: 130)
 			.clipped()
-			
+			.contentShape(Rectangle())
+			.onTapGesture(perform: onSelect)
+
 			Text(displayURL)
 				.font(.caption2)
 				.foregroundColor(.secondary)
@@ -830,11 +856,12 @@ private struct TabCard: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, 8)
 				.padding(.vertical, 6)
+				.contentShape(Rectangle())
+				.onTapGesture(perform: onSelect)
 		}
 		.background(Color(.systemBackground))
 		.clipShape(RoundedRectangle(cornerRadius: 10))
 		.shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-		.onTapGesture(perform: onSelect)
 	}
 	
 	private var displayURL: String {
