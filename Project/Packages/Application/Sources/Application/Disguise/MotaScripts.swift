@@ -165,79 +165,36 @@ enum MotaScripts {
 			}
 		};
 
-		function isVisible(element) {
-			if (!element) return false;
-			var rect = element.getBoundingClientRect();
-			if (rect.width < 8 || rect.height < 8) return false;
-			var computed = window.getComputedStyle(element);
-			if (computed.display === 'none' || computed.visibility === 'hidden') return false;
-			return true;
-		}
-
-		function rectOf(element) {
-			var rect = element.getBoundingClientRect();
-			return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-		}
-
-		// The tower paints its status bar onto the game canvas; the matching
-		// DOM nodes measure 0×0, so the badge can never be pressed as an
-		// element. It is located geometrically instead: the canvas draws the
-		// strip above the map, at 32 px per row plus 9 px of padding, scaled by
-		// however much the map canvas is being displayed at.
-		function gameRect() {
-			var draw = document.getElementById('gameDraw');
-			if (!draw) return null;
-			var rect = draw.getBoundingClientRect();
-			if (rect.width < 60 || rect.height < 60) return null;
-
-			var rows = 3;
-			try {
-				if (window.core && core.values && core.values.statusCanvasRowsOnMobile) {
-					rows = core.values.statusCanvasRowsOnMobile;
-				}
-			} catch (error) {}
-
-			var scale = 1;
-			var canvas = document.getElementById('data');
-			if (canvas && canvas.width > 0) scale = rect.width / canvas.width;
-
-			var statusHeight = (32 * rows + 9) * scale;
-			if (!(statusHeight > 40 && statusHeight < rect.height * 0.5)) {
-				statusHeight = rect.width * 0.3;
-			}
-
-			return {
-				left: rect.left,
-				top: rect.top - statusHeight,
-				width: rect.width / 3,
-				height: statusHeight * 0.6
-			};
-		}
-
-		// In game: the floor cell. On the start screen: the title, which the
-		// layout stretches edge to edge, so only a small centred box is marked
-		// — big enough to press, small enough to read as "this spot".
-		function centred(rect, width, height) {
-			var w = Math.min(rect.width * 0.7, width);
-			var h = Math.min(Math.max(60, rect.height), height);
-			return {
-				left: rect.left + (rect.width - w) / 2,
-				top: rect.top,
-				width: w,
-				height: h
-			};
-		}
-
+		// One spot, identical on the loading screen and in the game: the empty
+		// middle of the bottom toolbar, horizontally centred. It sits below the
+		// map, so a press there can never be read as a move.
+		//
+		// In game the toolbar is measurable, so its real centre is used. While
+		// the game is still loading the toolbar is hidden, and the same place
+		// is approximated from the viewport — on phones the two land within a
+		// few pixels of each other.
 		function target() {
-			var panel = document.getElementById('startPanel');
-			if (isVisible(panel)) {
-				var logo = document.getElementById('startLogo');
-				if (isVisible(logo)) return centred(rectOf(logo), 260, 88);
-				var background = document.getElementById('startBackground');
-				if (isVisible(background)) return centred(rectOf(background), 240, 96);
-				return centred(rectOf(panel), 260, 88);
+			var width = window.innerWidth;
+			var height = window.innerHeight;
+
+			var centreY = height * 0.73;
+			var bar = document.getElementById('toolBar');
+			if (bar) {
+				var rect = bar.getBoundingClientRect();
+				if (rect.height > 8 && window.getComputedStyle(bar).display !== 'none') {
+					centreY = rect.top + rect.height / 2;
+				}
 			}
-			return gameRect();
+
+			var boxWidth = Math.min(120, Math.max(80, Math.round(width * 0.18)));
+			var boxHeight = Math.min(86, Math.max(58, Math.round(width * 0.14)));
+
+			return {
+				left: Math.round((width - boxWidth) / 2),
+				top: Math.round(centreY - boxHeight / 2),
+				width: boxWidth,
+				height: boxHeight
+			};
 		}
 
 		var lastRect = null;
