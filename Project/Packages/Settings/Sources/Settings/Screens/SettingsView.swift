@@ -103,7 +103,7 @@ public struct SettingsView: View {
 					Toggle(isOn: $settings.disguise) {
 						VStack(alignment: .leading, spacing: 2) {
 							Text(L("Open as a game"))
-							Text(L("Starts in a playable game. Long-press the floor number to reach the passcode."))
+							Text(L("Starts in a playable game. Hold the toolbar, then tap the bottom-left corner three times."))
 								.font(.caption)
 								.foregroundColor(.secondary)
 						}
@@ -112,7 +112,7 @@ public struct SettingsView: View {
 						Toggle(isOn: $settings.showEntryMarker) {
 							VStack(alignment: .leading, spacing: 2) {
 								Text(L("Show entry marker"))
-								Text(L("Outlines where to press. The press works with the marker hidden too."))
+								Text(L("Outlines where to press. The gesture works with the marker hidden too."))
 									.font(.caption)
 									.foregroundColor(.secondary)
 							}

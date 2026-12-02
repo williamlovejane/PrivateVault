@@ -6,9 +6,11 @@
 //
 //  1. `storage` replaces the engine's localforage backend with an in-memory
 //     copy of the native store (see MotaStorage) and writes through to Swift.
-//  2. `gestures` adds the hidden entry: a 2.5 s press on the floor badge.
-//     The status bar is display-only, so the press can never be mistaken for
-//     a game action, and there is no visible control to give it away.
+//  2. `gestures` adds the hidden entry. It takes two steps on purpose: a
+//     2.5 s press on the empty toolbar strip (the only feedback is a haptic
+//     buzz), then three quick taps in the bottom-left corner. Neither spot
+//     has a visible control, so nothing gives the entry away, and a single
+//     stray press cannot open the vault on its own.
 //
 
 import Foundation
@@ -109,12 +111,21 @@ enum MotaScripts {
 		document.addEventListener('gesturestart', function (event) { event.preventDefault(); }, { passive: false });
 		document.addEventListener('dblclick', function (event) { event.preventDefault(); }, { passive: false });
 
+		// Stage one: hold the empty middle of the toolbar. A finger resting
+		// on the glass drifts, so only a real drag (a swipe across the
+		// screen) aborts the press.
 		var HOLD_MS = 2500;
-		// A finger resting on the glass drifts. Cancelling after a few pixels
-		// made the press almost impossible to complete, so only a real drag
-		// (a swipe across the screen) aborts it.
 		var MOVE_PX = 60;
 		var PAD = 20;
+
+		// Stage two: three quick taps in the bottom-left corner. A pause
+		// longer than TAP_GAP_MS restarts the count, and nothing at all
+		// happens after ARM_WINDOW_MS.
+		var TAPS_NEEDED = 3;
+		var TAP_GAP_MS = 1600;
+		var TAP_MAX_MS = 700;
+		var ARM_WINDOW_MS = 9000;
+		var TAP_SLOP_PX = 24;
 
 		var holding = false;
 		var startedAt = 0;
@@ -125,12 +136,30 @@ enum MotaScripts {
 		var acked = false;
 		var bridgeError = '';
 
+		var armed = false;
+		var armUntil = 0;
+		var tapCount = 0;
+		var lastTapAt = 0;
+		var tapActive = false;
+		var tapStartedAt = 0;
+		var tapOriginX = 0;
+		var tapOriginY = 0;
+		// A completed hold must not also click whatever sits underneath the
+		// strip — on the start screen that spot is covered by the menu.
+		var swallowRelease = false;
+
 		window.__motaAck = function () { acked = true; };
 
+		function post(message) {
+			try { window.webkit.messageHandlers.mota.postMessage(message); } catch (error) {
+				bridgeError = 'no bridge';
+			}
+		}
+
 		// ---- visible probe ------------------------------------------------
-		// Marks the exact strip that has to be pressed, plus a live read-out
-		// of what the touch pipeline is doing, so a failure can be traced to
-		// either the gesture or the native side.
+		// Marks the two spots of the entry, plus a live read-out of what the
+		// touch pipeline is doing, so a failure can be traced to either the
+		// gesture or the native side. Hidden unless the setting is on.
 		var hud = document.createElement('div');
 		hud.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000;';
 		hud.innerHTML =
@@ -142,37 +171,54 @@ enum MotaScripts {
 			'<div id="__motaTag" style="position:absolute;padding:3px 8px;border-radius:6px;background:#ff3b30;' +
 				'color:#fff;font:bold 13px -apple-system,sans-serif;white-space:nowrap;display:none;' +
 				'box-shadow:0 2px 8px rgba(0,0,0,0.5);">长按这里 2.5 秒</div>' +
+			'<div id="__motaTap" style="position:absolute;box-sizing:border-box;border:3px dashed #ff9500;' +
+				'background:rgba(255,149,0,0.16);border-radius:8px;display:none;"></div>' +
+			'<div id="__motaTapTag" style="position:absolute;padding:3px 8px;border-radius:6px;background:#ff9500;' +
+				'color:#fff;font:bold 13px -apple-system,sans-serif;white-space:nowrap;display:none;' +
+				'box-shadow:0 2px 8px rgba(0,0,0,0.5);">连点这里 3 次</div>' +
 			'<div id="__motaStatus" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);' +
 				'padding:6px 12px;border-radius:10px;background:rgba(0,0,0,0.75);color:#fff;' +
-				'font:12px -apple-system,sans-serif;white-space:nowrap;"></div>';
+				'font:12px -apple-system,sans-serif;white-space:nowrap;display:none;"></div>';
 		document.body.appendChild(hud);
 
 		var frame = document.getElementById('__motaFrame');
 		var fill = document.getElementById('__motaFill');
 		var tag = document.getElementById('__motaTag');
+		var tapFrame = document.getElementById('__motaTap');
+		var tapTag = document.getElementById('__motaTapTag');
 		var status = document.getElementById('__motaStatus');
 
-		var markerOn = true;
+		// Off until the native side asks for it. Starting visible made the
+		// marker flash on every launch, between the page loading and the
+		// setting being applied.
+		var markerOn = false;
+		var lastRect = null;
+		var lastTapRect = null;
+
 		window.__motaMarker = function (on) {
 			markerOn = !!on;
 			if (markerOn) {
 				lastRect = null;
+				lastTapRect = null;
 				status.style.display = 'block';
-			} else {
-				frame.style.display = 'none';
-				tag.style.display = 'none';
-				status.style.display = 'none';
+				return;
 			}
+			frame.style.display = 'none';
+			tag.style.display = 'none';
+			tapFrame.style.display = 'none';
+			tapTag.style.display = 'none';
+			status.style.display = 'none';
 		};
 
-		// One spot, identical on the loading screen and in the game: the empty
-		// middle of the bottom toolbar, horizontally centred. It sits below the
-		// map, so a press there can never be read as a move.
+		// Stage one target: one spot, identical on the loading screen and in
+		// the game — the empty middle of the bottom toolbar, horizontally
+		// centred. It sits below the map, so a press there can never be read
+		// as a move.
 		//
-		// In game the toolbar is measurable, so its real centre is used. While
-		// the game is still loading the toolbar is hidden, and the same place
-		// is approximated from the viewport — on phones the two land within a
-		// few pixels of each other.
+		// In game the toolbar is measurable, so its real centre is used.
+		// While the game is still loading the toolbar is hidden, and the same
+		// place is approximated from the viewport — on phones the two land
+		// within a few pixels of each other.
 		function target() {
 			var width = window.innerWidth;
 			var height = window.innerHeight;
@@ -197,9 +243,21 @@ enum MotaScripts {
 			};
 		}
 
-		var lastRect = null;
+		// Stage two target: the bottom-left corner, below the toolbar and
+		// clear of every control the game draws.
+		function tapBox() {
+			var width = window.innerWidth;
+			var height = window.innerHeight;
+			return {
+				left: 0,
+				top: Math.round(height * 0.80),
+				width: Math.round(Math.min(width * 0.36, 220)),
+				height: Math.round(height * 0.20)
+			};
+		}
 
 		function place(rect) {
+			if (!markerOn) return rect;
 			if (lastRect && Math.abs(rect.left - lastRect.left) < 0.5 &&
 				Math.abs(rect.top - lastRect.top) < 0.5 &&
 				Math.abs(rect.width - lastRect.width) < 0.5 &&
@@ -218,9 +276,58 @@ enum MotaScripts {
 			return rect;
 		}
 
-		function inside(x, y, rect) {
-			return x >= rect.left - PAD && x <= rect.left + rect.width + PAD &&
-			       y >= rect.top - PAD && y <= rect.top + rect.height + PAD;
+		function placeTap(rect) {
+			if (!markerOn) return rect;
+			if (lastTapRect && Math.abs(rect.width - lastTapRect.width) < 0.5 &&
+				Math.abs(rect.height - lastTapRect.height) < 0.5) {
+				return rect;
+			}
+			lastTapRect = rect;
+			tapFrame.style.display = 'block';
+			tapFrame.style.left = rect.left + 'px';
+			tapFrame.style.top = rect.top + 'px';
+			tapFrame.style.width = rect.width + 'px';
+			tapFrame.style.height = rect.height + 'px';
+			tapTag.style.display = 'block';
+			tapTag.style.left = (rect.left + 8) + 'px';
+			tapTag.style.top = (rect.top - 28) + 'px';
+			return rect;
+		}
+
+		function inside(x, y, rect, pad) {
+			var p = typeof pad === 'number' ? pad : PAD;
+			return x >= rect.left - p && x <= rect.left + rect.width + p &&
+			       y >= rect.top - p && y <= rect.top + rect.height + p;
+		}
+
+		// Stage one finished: the press was held long enough. Nothing changes
+		// on screen; the native side answers with a haptic buzz, which is the
+		// only cue that the entry is now waiting for the three taps.
+		function arm() {
+			armed = true;
+			armUntil = Date.now() + ARM_WINDOW_MS;
+			tapCount = 0;
+			lastTapAt = 0;
+			swallowRelease = true;
+			post({ t: 'arm' });
+		}
+
+		function registerTap() {
+			var now = Date.now();
+			if (!armed || now > armUntil) {
+				armed = false;
+				tapCount = 0;
+				return;
+			}
+			if (!lastTapAt || now - lastTapAt > TAP_GAP_MS) tapCount = 0;
+			lastTapAt = now;
+			tapCount++;
+			post({ t: 'tick', n: tapCount });
+			if (tapCount >= TAPS_NEEDED) {
+				armed = false;
+				tapCount = 0;
+				fire();
+			}
 		}
 
 		function fire() {
@@ -241,15 +348,32 @@ enum MotaScripts {
 			try { window.location.href = 'mota://unlock'; } catch (error) {}
 		}
 
-		// Capture phase: the press is measured on the document, so it does not
-		// depend on the badge keeping its listeners, and cannot be swallowed by
-		// an overlay drawn on top of it.
+		// Capture phase: both stages are measured on the document, so they do
+		// not depend on any element keeping its listeners, and cannot be
+		// swallowed by an overlay drawn on top of them.
 		document.addEventListener('touchstart', function (event) {
-			if (event.touches.length !== 1) { holding = false; return; }
+			if (event.touches.length !== 1) {
+				holding = false;
+				return;
+			}
+			var touch = event.touches[0];
+
+			// While armed, the corner belongs to the entry: the taps are
+			// taken before the game sees them, so counting them never moves
+			// the hero or opens a menu.
+			if (armed && inside(touch.clientX, touch.clientY, tapBox(), 14)) {
+				tapActive = true;
+				tapStartedAt = Date.now();
+				tapOriginX = touch.clientX;
+				tapOriginY = touch.clientY;
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
+
 			var rect = target();
 			if (!rect) return;
 			place(rect);
-			var touch = event.touches[0];
 			if (!inside(touch.clientX, touch.clientY, rect)) return;
 			touches++;
 			originX = touch.clientX;
@@ -261,24 +385,52 @@ enum MotaScripts {
 		}, true);
 
 		document.addEventListener('touchmove', function (event) {
-			if (!holding) return;
 			var touch = event.touches[0];
-			if (!touch) { holding = false; return; }
+			if (!touch) { holding = false; tapActive = false; return; }
+			if (tapActive &&
+				(Math.abs(touch.clientX - tapOriginX) > TAP_SLOP_PX ||
+				 Math.abs(touch.clientY - tapOriginY) > TAP_SLOP_PX)) {
+				tapActive = false;
+			}
+			if (!holding) return;
 			if (Math.abs(touch.clientX - originX) > MOVE_PX ||
 			    Math.abs(touch.clientY - originY) > MOVE_PX) holding = false;
 		}, true);
 
-		function endPress() { holding = false; }
-		document.addEventListener('touchend', endPress, true);
-		document.addEventListener('touchcancel', endPress, true);
+		document.addEventListener('touchend', function (event) {
+			if (tapActive) {
+				tapActive = false;
+				event.preventDefault();
+				event.stopPropagation();
+				if (Date.now() - tapStartedAt <= TAP_MAX_MS) registerTap();
+				return;
+			}
+			holding = false;
+			if (swallowRelease) {
+				swallowRelease = false;
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}, true);
+
+		document.addEventListener('touchcancel', function () {
+			holding = false;
+			tapActive = false;
+			swallowRelease = false;
+		}, true);
+
 		document.addEventListener('contextmenu', function (event) { event.preventDefault(); });
 
 		function tick() {
-			// The press is checked first: hiding the marker is a display
+			// Both stages are checked first: hiding the marker is a display
 			// preference, not a switch for the hidden entry.
 			if (holding && Date.now() - startedAt >= HOLD_MS) {
 				holding = false;
-				fire();
+				arm();
+			}
+			if (armed && Date.now() > armUntil) {
+				armed = false;
+				tapCount = 0;
 			}
 			if (!markerOn) return;
 
@@ -289,11 +441,12 @@ enum MotaScripts {
 				frame.style.display = 'none';
 				tag.style.display = 'none';
 			}
+			placeTap(tapBox());
 
 			var progress = 0;
 			if (holding) {
 				progress = Math.min(1, (Date.now() - startedAt) / HOLD_MS);
-			} else if (fired) {
+			} else if (armed || fired) {
 				progress = 1;
 			}
 			fill.style.width = (progress * 100).toFixed(1) + '%';
@@ -301,6 +454,8 @@ enum MotaScripts {
 			var state;
 			if (holding) {
 				state = '按住 ' + (progress * HOLD_MS / 1000).toFixed(1) + 's';
+			} else if (armed) {
+				state = '已震动 · 左下连点 ' + tapCount + '/' + TAPS_NEEDED;
 			} else if (fired) {
 				state = acked ? '已触发 · 原生已响应' : '已触发 · 等待原生';
 			} else {

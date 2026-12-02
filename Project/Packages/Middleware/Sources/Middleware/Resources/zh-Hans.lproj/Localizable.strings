@@ -293,10 +293,10 @@
 "Back" = "返回";
 "Disguise" = "伪装";
 "Open as a game" = "以游戏界面启动";
-"Starts in a playable game. Long-press the floor number to reach the passcode." = "启动直接进入可玩的小游戏，长按楼层数字可呼出密码页。";
+"Starts in a playable game. Hold the toolbar, then tap the bottom-left corner three times." = "启动直接进入可玩的小游戏。长按底部工具栏空白处，再连点左下角三次即可呼出密码页。";
 "The app will close. You'll need to enter the passcode again next time." = "应用将关闭，下次打开需要重新输入密码。";
 "Assets cached" = "资源缓存完成";
 "New game assets are ready." = "新的游戏资源已就绪。";
 
 "Show entry marker" = "显示入口标记";
-"Outlines where to press. The press works with the marker hidden too." = "在画面上标出应该长按的位置。关掉标记后长按依然有效。";
+"Outlines where to press. The gesture works with the marker hidden too." = "在画面上标出长按与连点的位置。关掉标记后手势依然有效。";

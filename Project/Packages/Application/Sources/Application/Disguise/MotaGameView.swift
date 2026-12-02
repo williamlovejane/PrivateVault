@@ -73,7 +73,6 @@ struct MotaGameView: UIViewRepresentable {
 		init(onUnlock: @escaping () -> Bool, showsMarker: Bool) {
 			self.onUnlock = onUnlock
 			self.showsMarker = showsMarker
-			self.onUnlock = onUnlock
 			let root = MotaAssets.rootURL ?? URL(fileURLWithPath: NSTemporaryDirectory())
 			self.schemeHandler = MotaSchemeHandler(root: root)
 			super.init()
@@ -105,6 +104,10 @@ struct MotaGameView: UIViewRepresentable {
 				storage.remove(body["k"] as? String)
 			case "clear":
 				storage.clear()
+			case "arm":
+				arm()
+			case "tick":
+				tick()
 			case "unlock":
 				unlock()
 			default:
@@ -112,10 +115,28 @@ struct MotaGameView: UIViewRepresentable {
 			}
 		}
 
-		/// The hidden entry, reached either through the message handler or,
-		/// as a fallback, by navigating to `mota://unlock`.
+		/// Stage one of the hidden entry just completed. The haptic is the
+		/// only feedback by design — nothing on screen changes, so a
+		/// bystander sees the same game either way. Two pulses make it read
+		/// as "armed" rather than as a stray buzz.
+		private func arm() {
+			let generator = UIImpactFeedbackGenerator(style: .heavy)
+			generator.prepare()
+			generator.impactOccurred()
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+				generator.impactOccurred(intensity: 0.55)
+			}
+		}
+
+		/// One of the three corner taps counted. A light tick confirms it
+		/// without being audible or obvious.
+		private func tick() {
+			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		}
+
+		/// Stage two completed: hand over to the passcode screen.
 		private func unlock() {
-			UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+			UIImpactFeedbackGenerator(style: .medium).impactOccurred()
 			guard onUnlock() else { return }
 			// Tell the page the tap was received, so the probe can show
 			// whether a missing passcode screen is a gesture problem or a
@@ -127,11 +148,13 @@ struct MotaGameView: UIViewRepresentable {
 		func webView(_ webView: WKWebView,
 		             decidePolicyFor navigationAction: WKNavigationAction,
 		             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-			if let url = navigationAction.request.url,
-			   url.scheme == MotaAssets.scheme,
-			   url.host == "unlock" {
+			if let url = navigationAction.request.url, url.scheme == MotaAssets.scheme {
 				decisionHandler(.cancel)
-				unlock()
+				switch url.host {
+				case "arm": arm()
+				case "unlock": unlock()
+				default: break
+				}
 				return
 			}
 			decisionHandler(.allow)
