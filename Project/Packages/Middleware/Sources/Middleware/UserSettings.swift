@@ -98,6 +98,15 @@ public class UserSettings: ObservableObject {
 		didSet { UserDefaults.standard.set(showEntryMarker, forKey: .showEntryMarker) }
 	}
 
+	/// Where the hidden entry lives and how long its two gestures take.
+	@Published public var entryConfig = EntryConfig.load() {
+		didSet { entryConfig.save() }
+	}
+
+	/// Set while the full-screen editor is open. Not persisted: the editor
+	/// is a transient screen, not a preference.
+	@Published public var editingEntry = false
+
 	//	Ignored for now
 	@Published public var contentMode: ContentMode = .fit
 	

@@ -11,6 +11,7 @@
 //  the game.
 //
 
+import Middleware
 import SwiftUI
 import UIKit
 import WebKit
@@ -20,10 +21,18 @@ struct MotaGameView: UIViewRepresentable {
 	/// can report back whether the hidden entry was honoured.
 	let onUnlock: () -> Bool
 	/// Outlines the hidden entry while the gesture is being checked.
-	let showsMarker: Bool
+	var showsMarker: Bool = false
+	/// Geometry and timing of the hidden entry.
+	var entry: EntryConfig = .standard
+	/// False while the editor is framing the entry, so drags move the boxes
+	/// instead of playing the game.
+	var interactive: Bool = true
+	/// Save slot. The editor uses its own, so a test game never overwrites
+	/// the real one.
+	var storageName: String = "player.sav.json"
 
 	func makeCoordinator() -> Coordinator {
-		Coordinator(onUnlock: onUnlock, showsMarker: showsMarker)
+		Coordinator(onUnlock: onUnlock, showsMarker: showsMarker, entry: entry, storageName: storageName)
 	}
 
 	func makeUIView(context: Context) -> WKWebView {
@@ -44,6 +53,7 @@ struct MotaGameView: UIViewRepresentable {
 		webView.scrollView.contentInsetAdjustmentBehavior = .never
 		webView.allowsBackForwardNavigationGestures = false
 		webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+		webView.isUserInteractionEnabled = interactive
 		#if DEBUG
 		webView.isInspectable = true
 		#endif
@@ -58,21 +68,32 @@ struct MotaGameView: UIViewRepresentable {
 	func updateUIView(_ webView: WKWebView, context: Context) {
 		context.coordinator.onUnlock = onUnlock
 		context.coordinator.showsMarker = showsMarker
+		context.coordinator.entry = entry
+		webView.isUserInteractionEnabled = interactive
+		// While the editor is framing the boxes the game cannot be touched,
+		// so there is no reason to push a new config on every drag frame.
+		if interactive { context.coordinator.applyEntry() }
 		context.coordinator.applyMarker()
 	}
 
 	final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 		var onUnlock: () -> Bool
 		var showsMarker: Bool
+		var entry: EntryConfig
+		let storageName: String
 		weak var webView: WKWebView?
+		private var lastEntryJSON: String?
 
 		let schemeHandler: MotaSchemeHandler
 		let contentController = WKUserContentController()
-		private let storage = MotaStorage()
+		private let storage: MotaStorage
 
-		init(onUnlock: @escaping () -> Bool, showsMarker: Bool) {
+		init(onUnlock: @escaping () -> Bool, showsMarker: Bool, entry: EntryConfig, storageName: String) {
 			self.onUnlock = onUnlock
 			self.showsMarker = showsMarker
+			self.entry = entry
+			self.storageName = storageName
+			self.storage = MotaStorage(name: storageName)
 			let root = MotaAssets.rootURL ?? URL(fileURLWithPath: NSTemporaryDirectory())
 			self.schemeHandler = MotaSchemeHandler(root: root)
 			super.init()
@@ -160,6 +181,16 @@ struct MotaGameView: UIViewRepresentable {
 			decisionHandler(.allow)
 		}
 
+		/// The page reads this on every gesture, so the editor can change the
+		/// regions and timings without reloading the game.
+		func applyEntry() {
+			let json = entry.json
+			guard json != lastEntryJSON else { return }
+			lastEntryJSON = json
+			webView?.evaluateJavaScript("window.__motaEntry = \(json);",
+			                            completionHandler: nil)
+		}
+
 		/// The page decides where the entry is, so the marker is toggled from
 		/// here rather than by rebuilding the web view.
 		func applyMarker() {
@@ -168,6 +199,7 @@ struct MotaGameView: UIViewRepresentable {
 		}
 
 		func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+			applyEntry()
 			applyMarker()
 		}
 

@@ -83,6 +83,10 @@ struct ContentView: View {
 		}
 		.environmentObject(appState)
 		.environmentObject(filter)
+		.fullScreenCover(isPresented: $settings.editingEntry) {
+			EntryEditorView(config: settings.entryConfig)
+				.environmentObject(settings)
+		}
 		.onReceive(DownloadManager.finishPublisher, perform: handleDownloadFinished)
 		.onReceive(DownloadManager.requestPublisher) { _ in
 			guard !appState.isLocked else { return }

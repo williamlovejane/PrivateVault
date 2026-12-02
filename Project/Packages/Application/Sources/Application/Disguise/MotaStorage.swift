@@ -18,7 +18,9 @@ final class MotaStorage {
 	private let fileURL: URL
 	private let queue = DispatchQueue(label: "com.privatevault.mota.storage", qos: .utility)
 
-	init() {
+	/// `name` lets the entry editor run its own throwaway slot: playing a
+	/// fresh game there must never overwrite the real save.
+	init(name: String = "player.sav.json") {
 		let support = (try? FileManager.default.url(for: .applicationSupportDirectory,
 		                                            in: .userDomainMask,
 		                                            appropriateFor: nil,
@@ -26,7 +28,7 @@ final class MotaStorage {
 			?? URL(fileURLWithPath: NSTemporaryDirectory())
 		let folder = support.appendingPathComponent("Mota", isDirectory: true)
 		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-		fileURL = folder.appendingPathComponent("player.sav.json")
+		fileURL = folder.appendingPathComponent(name)
 
 		if let data = try? Data(contentsOf: fileURL),
 		   let decoded = try? JSONSerialization.jsonObject(with: data) as? [String: String] {

@@ -300,3 +300,16 @@
 
 "Show entry marker" = "显示入口标记";
 "Outlines where to press. The gesture works with the marker hidden too." = "在画面上标出长按与连点的位置。关掉标记后手势依然有效。";
+
+"Customise entry" = "自定义入口手势";
+"Hold" = "长按区";
+"Tap" = "连点区";
+"Drag a box to move it, drag the dot to resize." = "拖动方框移动位置，拖右下角圆点改变大小。";
+"Hold duration" = "长按时长";
+"Tap interval" = "连点间隔";
+"Taps needed" = "连点次数";
+"Reset" = "恢复默认";
+"Try it" = "试玩";
+"Back to editing" = "返回调整";
+"Hold, then tap the corner" = "先长按，再连点左下角";
+"Gesture fired" = "手势已触发";

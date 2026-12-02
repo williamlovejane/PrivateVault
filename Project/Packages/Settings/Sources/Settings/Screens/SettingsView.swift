@@ -109,6 +109,17 @@ public struct SettingsView: View {
 						}
 					}
 					if settings.disguise {
+						Button {
+							settings.editingEntry = true
+						} label: {
+							HStack {
+								Text(L("Customise entry"))
+								Spacer()
+								Image(systemName: "chevron.right")
+									.font(.footnote.weight(.semibold))
+									.foregroundColor(.secondary)
+							}
+						}
 						Toggle(isOn: $settings.showEntryMarker) {
 							VStack(alignment: .leading, spacing: 2) {
 								Text(L("Show entry marker"))

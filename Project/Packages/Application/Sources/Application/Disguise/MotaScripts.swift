@@ -111,22 +111,55 @@ enum MotaScripts {
 		document.addEventListener('gesturestart', function (event) { event.preventDefault(); }, { passive: false });
 		document.addEventListener('dblclick', function (event) { event.preventDefault(); }, { passive: false });
 
-		// Stage one: hold the empty middle of the toolbar. A finger resting
-		// on the glass drifts, so only a real drag (a swipe across the
-		// screen) aborts the press.
-		var HOLD_MS = 2500;
+		// Defaults. Every one of them can be overridden from the editor; the
+		// page reads `window.__motaEntry` at the moment of use, so a change
+		// applies without reloading the game.
+		var DEFAULT_HOLD_MS = 2500;
+		var DEFAULT_TAP_GAP_MS = 900;
+		var DEFAULT_TAPS_NEEDED = 3;
 		var MOVE_PX = 60;
 		var PAD = 20;
-
-		// Stage two: three quick taps in the bottom-left corner. The three
-		// have to be consecutive — a slower gap than TAP_GAP_MS, a touch
-		// somewhere else, or a drag in between cancels the sequence and the
-		// entry has to be armed again with a fresh hold.
-		var TAPS_NEEDED = 3;
-		var TAP_GAP_MS = 900;
 		var TAP_MAX_MS = 700;
-		var ARM_WINDOW_MS = 6000;
 		var TAP_SLOP_PX = 24;
+
+		function config() {
+			return window.__motaEntry || null;
+		}
+
+		function holdMs() {
+			var c = config();
+			return c && c.holdSeconds ? c.holdSeconds * 1000 : DEFAULT_HOLD_MS;
+		}
+
+		function tapGapMs() {
+			var c = config();
+			return c && c.tapGapSeconds ? c.tapGapSeconds * 1000 : DEFAULT_TAP_GAP_MS;
+		}
+
+		function tapsNeeded() {
+			var c = config();
+			return c && c.tapsNeeded ? c.tapsNeeded : DEFAULT_TAPS_NEEDED;
+		}
+
+		// The whole sequence has to fit in this window. It scales with the
+		// configured pace, so a slow but still valid sequence is never cut
+		// off halfway through.
+		function armWindowMs() {
+			return Math.max(4000, tapGapMs() * (tapsNeeded() + 2));
+		}
+
+		function regionRect(region) {
+			if (!region) return null;
+			var width = window.innerWidth;
+			var height = window.innerHeight;
+			if (!(region.width > 0 && region.height > 0)) return null;
+			return {
+				left: Math.round(region.x * width),
+				top: Math.round(region.y * height),
+				width: Math.round(region.width * width),
+				height: Math.round(region.height * height)
+			};
+		}
 
 		var holding = false;
 		var startedAt = 0;
@@ -221,6 +254,9 @@ enum MotaScripts {
 		// place is approximated from the viewport — on phones the two land
 		// within a few pixels of each other.
 		function target() {
+			var custom = regionRect(config() && config().holdRegion);
+			if (custom) return custom;
+
 			var width = window.innerWidth;
 			var height = window.innerHeight;
 
@@ -247,6 +283,9 @@ enum MotaScripts {
 		// Stage two target: the bottom-left corner, below the toolbar and
 		// clear of every control the game draws.
 		function tapBox() {
+			var custom = regionRect(config() && config().tapRegion);
+			if (custom) return custom;
+
 			var width = window.innerWidth;
 			var height = window.innerHeight;
 			return {
@@ -306,7 +345,7 @@ enum MotaScripts {
 		// only cue that the entry is now waiting for the three taps.
 		function arm() {
 			armed = true;
-			armUntil = Date.now() + ARM_WINDOW_MS;
+			armUntil = Date.now() + armWindowMs();
 			tapCount = 0;
 			lastTapAt = 0;
 			swallowRelease = true;
@@ -332,13 +371,13 @@ enum MotaScripts {
 				disarm();
 				return;
 			}
-			if (lastTapAt && now - lastTapAt > TAP_GAP_MS) {
+			if (lastTapAt && now - lastTapAt > tapGapMs()) {
 				disarm();
 				return;
 			}
 			lastTapAt = now;
 			tapCount++;
-			if (tapCount >= TAPS_NEEDED) {
+			if (tapCount >= tapsNeeded()) {
 				disarm();
 				fire();
 			}
@@ -452,7 +491,7 @@ enum MotaScripts {
 		function tick() {
 			// Both stages are checked first: hiding the marker is a display
 			// preference, not a switch for the hidden entry.
-			if (holding && Date.now() - startedAt >= HOLD_MS) {
+			if (holding && Date.now() - startedAt >= holdMs()) {
 				holding = false;
 				arm();
 			}
@@ -462,6 +501,8 @@ enum MotaScripts {
 			var rect = target();
 			if (rect) {
 				place(rect);
+				var label = '长按这里 ' + (holdMs() / 1000).toFixed(1) + ' 秒';
+				if (tag.textContent !== label) tag.textContent = label;
 			} else {
 				frame.style.display = 'none';
 				tag.style.display = 'none';
@@ -470,7 +511,7 @@ enum MotaScripts {
 
 			var progress = 0;
 			if (holding) {
-				progress = Math.min(1, (Date.now() - startedAt) / HOLD_MS);
+				progress = Math.min(1, (Date.now() - startedAt) / holdMs());
 			} else if (armed || fired) {
 				progress = 1;
 			}
@@ -478,9 +519,9 @@ enum MotaScripts {
 
 			var state;
 			if (holding) {
-				state = '按住 ' + (progress * HOLD_MS / 1000).toFixed(1) + 's';
+				state = '按住 ' + (progress * holdMs() / 1000).toFixed(1) + 's';
 			} else if (armed) {
-				state = '已震动 · 左下连点 ' + tapCount + '/' + TAPS_NEEDED;
+				state = '已震动 · 连点 ' + tapCount + '/' + tapsNeeded();
 			} else if (fired) {
 				state = acked ? '已触发 · 原生已响应' : '已触发 · 等待原生';
 			} else {
