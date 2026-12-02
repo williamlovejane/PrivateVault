@@ -104,17 +104,9 @@ struct GalleryView: View {
 		}
 		.onChange(of: persistenceController.creatingFiles) { _, creating in
 			guard !creating else { return }
-			if !persistenceController.importErrors.isEmpty {
-				currentAlert = .importErrors(persistenceController.importErrors)
-				persistenceController.flushErrors()
-			} else {
-				showLargeFileWarningIfNeeded()
-			}
-		}
-		.onChange(of: currentAlert?.id) { _, alert in
-			//	Shown once the import errors alert, if any, has been dismissed
-			guard alert == nil else { return }
-			showLargeFileWarningIfNeeded()
+			guard !persistenceController.importErrors.isEmpty else { return }
+			currentAlert = .importErrors(persistenceController.importErrors)
+			persistenceController.flushErrors()
 		}
 		.onChange(of: appState.currentFolder) { _, folder in
 			withAnimation {

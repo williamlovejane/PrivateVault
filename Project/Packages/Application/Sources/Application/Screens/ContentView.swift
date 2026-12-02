@@ -25,6 +25,11 @@ struct ContentView: View {
 	/// derived flag is stored, so the per-tick progress updates in
 	/// DownloadManager don't re-render the whole gallery.
 	@State private var hasActiveDownload = false
+	/// Downloads waiting to be imported, and the one being imported now.
+	/// Files are imported one at a time: a burst of imports means a burst of
+	/// Core Data saves, and those each re-lay out the whole grid.
+	@State private var pendingImports: [PendingImport] = []
+	@State private var currentImportID: UUID?
 
 	/// When unlocked with the decoy passcode, show a completely data-free vault.
 	private var duressMode: Bool { passcodeManager.duressMode }
@@ -87,7 +92,9 @@ struct ContentView: View {
 					// Background transfers can finish while the app is
 					// suspended; refresh before anything tries to read them.
 					DownloadManager.shared.refreshFromSystem()
-					DownloadManager.shared.redeliverPendingImports()
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+						DownloadManager.shared.redeliverPendingImports()
+					}
 				}
 				// The idle-timer flag is ignored (and reset) in the background,
 				// so it has to be re-applied every time the scene activates.
@@ -125,8 +132,9 @@ struct ContentView: View {
 		.onAppear {
 			applyIdleTimer()
 			// A background transfer can finish while no UI is observing the
-			// notification. Pick those up once the gallery is on screen.
-			DispatchQueue.main.async {
+			// notification. Wait for the first frame before starting, so the
+			// gallery is on screen and responsive when imports begin.
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
 				DownloadManager.shared.redeliverPendingImports()
 			}
 		}
@@ -155,12 +163,28 @@ struct ContentView: View {
 		guard let id = note.userInfo?["id"] as? UUID,
 		      let url = note.userInfo?["url"] as? URL else { return }
 		// The same completion can arrive from the delegate and from the
-		// gallery-appears sweep; only the first one imports.
-		guard DownloadManager.shared.beginImport(id: id) else { return }
-		let folderID = note.userInfo?["folderID"] as? String
-		let folder = folderID.flatMap { folder(with: $0) }
-		persistenceController.importDownload(at: url, folder: folder) { success in
-			DownloadManager.shared.markImported(id: id, success: success)
+		// gallery-appears sweep; keep only one entry per task.
+		guard currentImportID != id,
+		      !pendingImports.contains(where: { $0.id == id }) else { return }
+		pendingImports.append(PendingImport(id: id,
+		                                    url: url,
+		                                    folderID: note.userInfo?["folderID"] as? String))
+		drainImportQueue()
+	}
+
+	/// Imports one file at a time, pausing briefly between them so SwiftUI
+	/// can lay out the new item before the next Core Data save arrives.
+	private func drainImportQueue() {
+		guard currentImportID == nil, !pendingImports.isEmpty else { return }
+		let item = pendingImports.removeFirst()
+		currentImportID = item.id
+		let folder = item.folderID.flatMap { folder(with: $0) }
+		persistenceController.importDownload(at: item.url, folder: folder) { success in
+			DownloadManager.shared.markImported(id: item.id, success: success)
+			currentImportID = nil
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+				drainImportQueue()
+			}
 		}
 	}
 
@@ -172,6 +196,13 @@ struct ContentView: View {
 		else { return nil }
 		return object as? Folder
 	}
+}
+
+/// A finished download waiting for its turn in the import queue.
+private struct PendingImport: Identifiable {
+	let id: UUID
+	let url: URL
+	let folderID: String?
 }
 
 struct ContentView_Previews: PreviewProvider {

@@ -147,10 +147,6 @@ public final class DownloadManager: ObservableObject {
 	/// once, otherwise it stops waking the app for this session.
 	private var backgroundEventsCompletion: (() -> Void)?
 
-	/// Tasks whose import is already running during this launch. A finished
-	/// download can be announced twice (completion callback + gallery
-	/// appearing), and importing twice would duplicate the file.
-	private var importingImports: Set<UUID> = []
 	/// Notification permission is asked for at most once per launch.
 	private var didRequestNotificationAuthorization = false
 
@@ -267,8 +263,8 @@ public final class DownloadManager: ObservableObject {
 	}
 
 	/// Re-hands finished downloads to the vault. Safe to call more than once:
-	/// the importer refuses a task it is already working on, and a successful
-	/// import removes the staged file so it is never offered again.
+	/// the gallery queues them and only imports one at a time, and a
+	/// successful import removes the staged file so it is never offered again.
 	public func redeliverPendingImports() {
 		for task in tasks where task.state == .completed {
 			let files = (try? FileManager.default.contentsOfDirectory(at: fileDirectory(for: task.id),
@@ -282,14 +278,6 @@ public final class DownloadManager: ObservableObject {
 													"folderID": task.folderIdentifier ?? "",
 												])
 		}
-	}
-
-	/// Claims a finished download for import. Returns false when the same task
-	/// is already being imported.
-	public func beginImport(id: UUID) -> Bool {
-		guard !importingImports.contains(id) else { return false }
-		importingImports.insert(id)
-		return true
 	}
 
 	// MARK: - Public actions
@@ -421,7 +409,6 @@ public final class DownloadManager: ObservableObject {
 	}
 
 	public func markImported(id: UUID, success: Bool) {
-		importingImports.remove(id)
 		guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
 		if success {
 			tasks[index].state = .completed

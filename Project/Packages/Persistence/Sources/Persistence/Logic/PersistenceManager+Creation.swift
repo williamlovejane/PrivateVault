@@ -7,6 +7,7 @@
 
 import AVFoundation
 import CGMath
+import CoreData
 import LinkPresentation
 import Photos
 import PhotosUI
@@ -245,14 +246,13 @@ public extension PersistenceManager {
 		let cgImage = try? previewGenerator.copyCGImage(at: .zero, actualTime: nil)
 		let image = cgImage.map(UIImage.init)?.square(previewSize)
 		let previewData = image?.pngData()
-		DispatchQueue.main.async { [self] in
-			_ = StoredItem(context: context, data: data, previewData: previewData, type: .video, name: url.filename, fileExtension: url.pathExtension, folder: folder)
-			self.registerImportedData(data)
-			// Flush the external blob to disk now so Core Data can release the
-			// large data instead of holding every imported file in memory.
-			self.save()
-			completion(.success(()))
-		}
+		persistInBackground(data: data,
+		                    previewData: previewData,
+		                    type: .video,
+		                    name: url.filename,
+		                    fileExtension: url.pathExtension,
+		                    folder: folder,
+		                    completion: completion)
 	}
 
 	private func storeFile(at url: URL, folder: Folder?, completion: @escaping (Result<Void, ImportError>) -> Void) {
@@ -262,11 +262,49 @@ public extension PersistenceManager {
 		let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(side: previewSize), scale: 2, representationTypes: [.thumbnail])
 		QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [self] representation, _ in
 			let previewData = representation?.uiImage.pngData()
-			DispatchQueue.main.async {
-				_ = StoredItem(context: self.context, data: data, previewData: previewData, type: .file, name: url.filename, fileExtension: url.pathExtension, folder: folder)
-				self.registerImportedData(data)
-				self.save()
-				completion(.success(()))
+			persistInBackground(data: data,
+			                    previewData: previewData,
+			                    type: .file,
+			                    name: url.filename,
+			                    fileExtension: url.pathExtension,
+			                    folder: folder,
+			                    completion: completion)
+		}
+	}
+
+	/// Writes the record on a private queue instead of the view context.
+	/// A large file would otherwise block the main thread while Core Data
+	/// flushes its blob to disk, which is exactly what makes a batch of
+	/// imports feel like a freeze. `viewContext` merges the change in.
+	private func persistInBackground(data: Data,
+	                                 previewData: Data?,
+	                                 type: StoredItem.DataType,
+	                                 name: String,
+	                                 fileExtension: String,
+	                                 folder: Folder?,
+	                                 completion: @escaping (Result<Void, ImportError>) -> Void) {
+		let folderID = folder?.objectID
+		container.performBackgroundTask { [self] context in
+			context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+			context.transactionAuthor = "Import"
+			let folder = folderID.flatMap { (try? context.existingObject(with: $0)) as? Folder }
+			_ = StoredItem(context: context,
+			               data: data,
+			               previewData: previewData,
+			               type: type,
+			               name: name,
+			               fileExtension: fileExtension,
+			               folder: folder)
+			do {
+				try context.save()
+				DispatchQueue.main.async {
+					self.registerImportedData(data)
+					completion(.success(()))
+				}
+			} catch {
+				DispatchQueue.main.async {
+					completion(.failure(.cantReadFile))
+				}
 			}
 		}
 	}

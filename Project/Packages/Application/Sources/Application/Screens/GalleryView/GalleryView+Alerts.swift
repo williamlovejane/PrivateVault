@@ -45,21 +45,11 @@ extension GalleryView {
 			return Alert(title: errors.count == 1 ? Text(L("Error During Import")) : Text(String(format: L("%lld Errors During Import"), errors.count)),
 			             message: Text(errors.displayMessage),
 			             dismissButton: .default(Text(L("Ok"))))
-		case .largeFileWarning:
-			return Alert(title: Text(L(PersistenceManager.largeFileWarningTitle)),
-			             message: Text(L(PersistenceManager.largeFileWarningMessage)),
-			             dismissButton: .default(Text(L("Ok"))))
 		case let .deleteFolderConfirmation(folder):
 			return Alert(title: Text(L("Delete Folder")),
 			             message: Text(L("Are you sure you want to delete this folder? This action can't be undone.")),
 			             primaryButton: .destructive(Text(L("Delete"))) { deleteFolder(folder) },
 			             secondaryButton: .cancel())
 		}
-	}
-	
-	func showLargeFileWarningIfNeeded() {
-		guard persistenceController.importedLargeFile, currentAlert == nil, !persistenceController.creatingFiles else { return }
-		persistenceController.flushLargeFileWarning()
-		currentAlert = .largeFileWarning
 	}
 }
