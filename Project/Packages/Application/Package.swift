@@ -41,6 +41,10 @@ let package = Package(
 			dependencies:
 			localPackages.map { Target.Dependency.byName(name: $0) }
 				+ remotePackages.flatMap(\.targetDependencies),
+			// The disguise layer hosts a trimmed HTML5 tower game. `.copy`
+			// keeps the folder structure intact so the page can load its own
+			// relative assets (libs/, project/…) exactly as it was authored.
+			resources: [.copy("Resources/MotaGame")],
 			swiftSettings: [.swiftLanguageMode(.v5)],
 		),
 	],

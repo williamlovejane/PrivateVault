@@ -99,6 +99,26 @@ public struct SettingsView: View {
 						}
 					}
 				}
+				Section(header: Text(L("Disguise"))) {
+					Toggle(isOn: $settings.disguise) {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(L("Open as a game"))
+							Text(L("Starts in a playable game. Long-press the floor number to reach the passcode."))
+								.font(.caption)
+								.foregroundColor(.secondary)
+						}
+					}
+					if settings.disguise {
+						Toggle(isOn: $settings.showEntryMarker) {
+							VStack(alignment: .leading, spacing: 2) {
+								Text(L("Show entry marker"))
+								Text(L("Outlines where to press. The press works with the marker hidden too."))
+									.font(.caption)
+									.foregroundColor(.secondary)
+							}
+						}
+					}
+				}
 				Section(header: Text(L("General"))) {
 					Picker(L("Language"), selection: $language.language) {
 						ForEach(AppLanguage.allCases) { option in

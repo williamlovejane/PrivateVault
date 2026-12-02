@@ -22,20 +22,36 @@ public struct LockView: View {
 	@EnvironmentObject private var passcodeManager: PasscodeManager
 	@ObservedObject var lockoutManager = LockoutManager()
 	@Binding var isLocked: Bool
+	/// Shown instead of "Private Vault" when the app is disguised as a game.
+	let title: String
+	let subtitle: String?
+	/// Leaving the passcode screen without unlocking. Only provided when the
+	/// screen was reached from the disguise, which also switches the wording
+	/// that would otherwise give the vault away.
+	let onCancel: (() -> Void)?
 	@State var code = ""
 	@State var attempts = 0
 	@State var codeState: CodeState = .undefined
 	@State var incorrectAnimation = false
 	@State var showExitConfirm = false
+	@State private var idleWork: DispatchWorkItem?
 	
-	public init(isLocked: Binding<Bool>) {
+	public init(isLocked: Binding<Bool>,
+	            title: String = "Private Vault",
+	            subtitle: String? = "Enter your passcode",
+	            onCancel: (() -> Void)? = nil) {
 		self._isLocked = isLocked
+		self.title = title
+		self.subtitle = subtitle
+		self.onCancel = onCancel
 	}
 	
 	var maxDigits: Int { passcodeManager.passcode.count }
 	var codeIsFullyEntered: Bool { code.count == maxDigits }
 	var codeIsCorrect: Bool { code == passcodeManager.passcode }
 	var codeIsDecoy: Bool { passcodeManager.decoyPasscodeSet && code == passcodeManager.decoyPasscode }
+	/// Reached from the game, so nothing on this screen may mention a vault.
+	var isDiscreet: Bool { onCancel != nil }
 	var remainingAttempts: Int {
 		if lockoutManager.isLockedOut { return 0 }
 		return settings.maxAttempts - attempts
@@ -45,7 +61,7 @@ public struct LockView: View {
 		ZStack {
 			TelegramLockBackground()
 			VStack(spacing: 26) {
-				TelegramLockHeader(title: "Private Vault", subtitle: "Enter your passcode")
+				TelegramLockHeader(title: title, subtitle: subtitle)
 				AttemptsRemainingView(attemptsRemaining: remainingAttempts, unlockDate: lockoutManager.unlockDate)
 					.opacity(attempts > 0 || lockoutManager.isLockedOut ? 1.0 : 0.0)
 				InputDisplay(input: $code, codeLength: passcodeManager.passcodeLength, textColor: textColor, displayColor: displayColor)
@@ -66,27 +82,49 @@ public struct LockView: View {
 				codeState = .undefined
 			}
 		}
-		.overlay(alignment: .topTrailing) {
-			Button {
-				showExitConfirm = true
-			} label: {
-				HStack(spacing: 6) {
-					Image(systemName: "power")
-					Text(L("Exit"))
+		.overlay(alignment: .top) {
+			HStack {
+				if let onCancel {
+					Button(action: onCancel) {
+						HStack(spacing: 6) {
+							Image(systemName: "chevron.left")
+							Text(L("Back"))
+						}
+						.font(.subheadline.weight(.semibold))
+						.foregroundStyle(.white)
+						.padding(.horizontal, 16)
+						.padding(.vertical, 9)
+						.lockGlass(TelegramLockTheme.accent, in: Capsule(), interactive: false)
+					}
 				}
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(.white)
-				.padding(.horizontal, 16)
-				.padding(.vertical, 9)
-				.lockGlass(TelegramLockTheme.danger, in: Capsule(), interactive: false)
+				Spacer()
+				Button {
+					showExitConfirm = true
+				} label: {
+					HStack(spacing: 6) {
+						Image(systemName: "power")
+						Text(L("Exit"))
+					}
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(.white)
+					.padding(.horizontal, 16)
+					.padding(.vertical, 9)
+					.lockGlass(TelegramLockTheme.danger, in: Capsule(), interactive: false)
+				}
 			}
 			.padding(20)
 		}
+		.onAppear { scheduleIdleReturn() }
+		.onDisappear { idleWork?.cancel() }
 		.alert(Text(L("Exit App?")), isPresented: $showExitConfirm) {
 			Button(L("Exit"), role: .destructive) { exitApp() }
 			Button(L("Cancel"), role: .cancel) {}
 		} message: {
-			Text(L("The app will close. Your vault stays locked — you'll need to enter the passcode again next time."))
+			if isDiscreet {
+				Text(L("The app will close. You'll need to enter the passcode again next time."))
+			} else {
+				Text(L("The app will close. Your vault stays locked — you'll need to enter the passcode again next time."))
+			}
 		}
 		.onShake {
 			withAnimation { settings.biometrics = true }
@@ -118,6 +156,7 @@ public struct LockView: View {
 	}
 
 	func input(_ string: String) {
+		scheduleIdleReturn()
 		guard !codeIsFullyEntered else { return }
 		code.append(string)
 
@@ -138,11 +177,22 @@ public struct LockView: View {
 	}
 
 	func delete() {
+		scheduleIdleReturn()
 		guard !code.isEmpty else {
 			return
 		}
 		code.removeLast()
 		codeState = .undefined
+	}
+
+	/// A passcode screen reached from the disguise must not stay on display
+	/// for a bystander. A minute without a key press drops back to the game.
+	private func scheduleIdleReturn() {
+		guard onCancel != nil else { return }
+		idleWork?.cancel()
+		let work = DispatchWorkItem { [onCancel] in onCancel?() }
+		idleWork = work
+		DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
 	}
 
 	func allowEntry() {

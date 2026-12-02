@@ -30,89 +30,78 @@ struct ContentView: View {
 	/// Core Data saves, and those each re-lay out the whole grid.
 	@State private var pendingImports: [PendingImport] = []
 	@State private var currentImportID: UUID?
+	/// Set while iOS is taking its app switcher snapshot or the app is about
+	/// to leave the foreground. The vault fades out instead of being torn
+	/// down, so any sheet it is presenting (file picker, photo picker…) keeps
+	/// working through the round trip.
+	@State private var hidingForSwitch = false
 
 	/// When unlocked with the decoy passcode, show a completely data-free vault.
 	private var duressMode: Bool { passcodeManager.duressMode }
 
+	/// The passcode screen is only reachable through the hidden entry. With
+	/// the disguise off it is the normal launch screen again.
+	private var showsPasscode: Bool {
+		appState.isLocked && (appState.showingPasscode || !settings.disguise)
+	}
+
 	var body: some View {
-		Group {
-			if !passcodeManager.passcodeSet {
-			SetPasscodeView { newCode, newLength in
-				withAnimation {
-					passcodeManager.passcodeLength = newLength
-					passcodeManager.passcode = newCode
-					appState.isLocked = false
+		ZStack {
+			Color.black.ignoresSafeArea()
+
+			// The game stays mounted for the whole session, underneath
+			// everything else. Revealing it is free: no reload, no flash,
+			// and the app switcher snapshot is already the game.
+			if settings.disguise {
+				MotaGameView(onUnlock: requestPasscode,
+				             showsMarker: settings.showEntryMarker)
+					.ignoresSafeArea()
+			}
+
+			Group {
+				if !passcodeManager.passcodeSet {
+					SetPasscodeView { newCode, newLength in
+						withAnimation {
+							passcodeManager.passcodeLength = newLength
+							passcodeManager.passcode = newCode
+							appState.isLocked = false
+						}
+					}
+				} else if showsPasscode {
+					LockView(isLocked: $appState.isLocked,
+					         title: settings.disguise ? Disguise.name : L("Private Vault"),
+					         subtitle: settings.disguise ? L("Enter Passcode") : L("Enter your passcode"),
+					         onCancel: settings.disguise ? { appState.showingPasscode = false } : nil)
+						.transition(.opacity)
+				} else if !appState.isLocked {
+					vault
+						.transition(.opacity)
 				}
 			}
-			.transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing)))
-		} else {
-			NavigationView {
-				Group {
-					if duressMode {
-						DuressGalleryView(isLocked: $appState.isLocked)
-					} else if settings.appMode == .browser {
-						BrowserView(onExit: { settings.appMode = .files },
-						            initialURL: appState.pendingBrowserURL,
-						            onInitialURLConsumed: { appState.pendingBrowserURL = nil })
-							.navigationBarHidden(true)
-					} else {
-						GalleryView(isLocked: $appState.isLocked)
-					}
-				}
-				// SwiftUI can keep a stale root inside NavigationView when the
-				// branch changes; keying on the mode guarantees the switch and
-				// re-runs BrowserView.onAppear so the pending URL is consumed.
-				.id(settings.appMode)
-			}
-			.id(duressMode) // rebuild the whole stack when entering/leaving duress mode
-			.navigationViewStyle(StackNavigationViewStyle())
-			.transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .trailing)))
-			.overlay(
-				Group {
-					if appState.isLocked {
-						LockView(isLocked: $appState.isLocked)
-							.transition(.asymmetric(insertion: .opacity, removal: .move(edge: .bottom)))
-					}
-				}
-			)
-			.onChange(of: scenePhase) { _, phase in
-				// Only lock when the app actually goes to the background. Presenting
-				// a system sheet (file importer, photo picker, camera…) briefly makes
-				// the scene .inactive; locking there dismisses the sheet and bounces
-				// back to the passcode screen.
-				if phase == .background {
-					appState.isLocked = true
-					DownloadConfirmationPresenter.shared.dismiss()
-				} else if phase == .active,
-				          DownloadManager.shared.pendingRequest != nil,
-				          !appState.isLocked {
-					DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
-				}
-				if phase == .active {
-					// Background transfers can finish while the app is
-					// suspended; refresh before anything tries to read them.
-					DownloadManager.shared.refreshFromSystem()
-					DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-						DownloadManager.shared.redeliverPendingImports()
-					}
-				}
-				// The idle-timer flag is ignored (and reset) in the background,
-				// so it has to be re-applied every time the scene activates.
-				applyIdleTimer()
-			}
-			.environmentObject(appState)
-			.environmentObject(filter)
+			.opacity(hidingForSwitch ? 0 : 1)
+			.allowsHitTesting(!hidingForSwitch)
 		}
-		}
+		.environmentObject(appState)
+		.environmentObject(filter)
 		.onReceive(DownloadManager.finishPublisher, perform: handleDownloadFinished)
-			.onReceive(DownloadManager.requestPublisher) { _ in
+		.onReceive(DownloadManager.requestPublisher) { _ in
 			guard !appState.isLocked else { return }
 			DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 		}
 		.onReceive(DownloadManager.rejectPublisher) { _ in
 			DownloadConfirmationPresenter.shared.showDuplicate()
 		}
+		.onChange(of: scenePhase) { _, phase in
+			handleScenePhase(phase)
+		}
 		.onChange(of: appState.isLocked) { _, locked in
+			// Leaving the vault always returns to the disguise, never to the
+			// passcode screen: whoever picks the phone up next sees the game.
+			// Unlocking is the only transition that dismisses the passcode
+			// screen — locking from the hidden entry has to keep it on screen.
+			if !locked {
+				appState.showingPasscode = false
+			}
 			// A download request can arrive while the lock screen is up. Show
 			// the pending confirmation as soon as the vault is unlocked again.
 			if !locked, DownloadManager.shared.pendingRequest != nil {
@@ -142,6 +131,91 @@ struct ContentView: View {
 			// Never leave the screen pinned on after this screen goes away.
 			UIApplication.shared.isIdleTimerDisabled = false
 		}
+	}
+
+	private var vault: some View {
+		NavigationView {
+			Group {
+				if duressMode {
+					DuressGalleryView(isLocked: $appState.isLocked)
+				} else if settings.appMode == .browser {
+					BrowserView(onExit: { settings.appMode = .files },
+					            initialURL: appState.pendingBrowserURL,
+					            onInitialURLConsumed: { appState.pendingBrowserURL = nil })
+						.navigationBarHidden(true)
+				} else {
+					GalleryView(isLocked: $appState.isLocked)
+				}
+			}
+			// SwiftUI can keep a stale root inside NavigationView when the
+			// branch changes; keying on the mode guarantees the switch and
+			// re-runs BrowserView.onAppear so the pending URL is consumed.
+			.id(settings.appMode)
+		}
+		.id(duressMode) // rebuild the whole stack when entering/leaving duress mode
+		.navigationViewStyle(StackNavigationViewStyle())
+	}
+
+	/// Long press on the game's floor badge.
+	private func requestPasscode() -> Bool {
+		guard passcodeManager.passcodeSet else { return false }
+		// `showsPasscode` also requires the vault to be locked, and the vault
+		// stays unlocked for as long as the app is running. Without this the
+		// press would register but nothing would ever appear.
+		withAnimation {
+			appState.isLocked = true
+			appState.showingPasscode = true
+		}
+		return true
+	}
+
+	private func handleScenePhase(_ phase: ScenePhase) {
+		switch phase {
+		case .inactive:
+			// iOS snapshots the app around now. Fading the vault out (rather
+			// than tearing it down) keeps any presented sheet alive, so the
+			// file picker still works when the app comes back.
+			if settings.disguise, !isPresentingSheet {
+				hidingForSwitch = true
+			}
+		case .background:
+			hidingForSwitch = false
+			appState.isLocked = true
+			if settings.disguise {
+				appState.showingPasscode = false
+				passcodeManager.duressMode = false
+			}
+			DownloadConfirmationPresenter.shared.dismiss()
+		case .active:
+			hidingForSwitch = false
+			if DownloadManager.shared.pendingRequest != nil, !appState.isLocked {
+				DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
+			}
+			// Background transfers can finish while the app is
+			// suspended; refresh before anything tries to read them.
+			DownloadManager.shared.refreshFromSystem()
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+				DownloadManager.shared.redeliverPendingImports()
+			}
+		@unknown default:
+			break
+		}
+		// The idle-timer flag is ignored (and reset) in the background,
+		// so it has to be re-applied every time the scene activates.
+		applyIdleTimer()
+	}
+
+	/// A system sheet (document picker, photo picker, share sheet) also makes
+	/// the scene inactive. Hiding the vault then would flash the game behind
+	/// the sheet as it animates away, so those are left alone.
+	private var isPresentingSheet: Bool {
+		guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
+		      let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { return false }
+		var controller = root.presentedViewController
+		while let next = controller?.presentedViewController {
+			controller = next
+		}
+		return controller != nil
 	}
 
 	/// Keeps the display awake only while it is genuinely useful: a download

@@ -477,9 +477,13 @@ public final class DownloadManager: ObservableObject {
 	/// local notification is the only way the user learns about it.
 	private func notifyFinished(_ info: DownloadTaskInfo) {
 		guard UIApplication.shared.applicationState != .active else { return }
+		// The app introduces itself as a game, so the notification has to
+		// sound like one. A file name would give the vault away on the lock
+		// screen, where anyone can read it without unlocking the phone.
+		let disguised = UserDefaults.standard.object(forKey: "disguise") as? Bool ?? true
 		let content = UNMutableNotificationContent()
-		content.title = L("Download complete")
-		content.body = info.fileName
+		content.title = disguised ? L("Assets cached") : L("Download complete")
+		content.body = disguised ? L("New game assets are ready.") : info.fileName
 		content.sound = .default
 		let request = UNNotificationRequest(identifier: "download-\(info.id.uuidString)",
 		                                    content: content,

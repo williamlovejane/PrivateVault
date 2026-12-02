@@ -83,6 +83,21 @@ public class UserSettings: ObservableObject {
 		didSet { UserDefaults.standard.set(appMode.rawValue, forKey: .appMode) }
 	}
 
+	/// Launch into a playable tower game instead of the passcode screen.
+	/// On by default: the whole point is that opening the app looks like
+	/// opening a game. Turning it off restores the plain lock-screen launch.
+	@Published public var disguise = UserDefaults.standard.object(forKey: .disguise) as? Bool ?? true {
+		didSet { UserDefaults.standard.set(disguise, forKey: .disguise) }
+	}
+
+	/// Draws a visible marker over the hidden entry so the press target can
+	/// be checked against a running game. Off by default — the finished
+	/// disguise should not have a red box on it. Hiding it does not disable
+	/// the press; the gesture works the same either way.
+	@Published public var showEntryMarker = UserDefaults.standard.object(forKey: .showEntryMarker) as? Bool ?? false {
+		didSet { UserDefaults.standard.set(showEntryMarker, forKey: .showEntryMarker) }
+	}
+
 	//	Ignored for now
 	@Published public var contentMode: ContentMode = .fit
 	
@@ -105,4 +120,6 @@ private extension String {
 	static let hapticFeedback = "hapticFeedback"
 	static let keepScreenAwake = "keepScreenAwake"
 	static let appMode = "appMode"
+	static let disguise = "disguise"
+	static let showEntryMarker = "showEntryMarker"
 }
