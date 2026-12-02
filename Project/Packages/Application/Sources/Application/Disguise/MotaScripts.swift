@@ -214,38 +214,28 @@ enum MotaScripts {
 			};
 		}
 
-		// In game: the floor cell. On the start screen: the title, which is
-		// stretched edge to edge by the layout, so only its middle is marked.
+		// In game: the floor cell. On the start screen: the title, which the
+		// layout stretches edge to edge, so only a small centred box is marked
+		// — big enough to press, small enough to read as "this spot".
+		function centred(rect, width, height) {
+			var w = Math.min(rect.width * 0.7, width);
+			var h = Math.min(Math.max(60, rect.height), height);
+			return {
+				left: rect.left + (rect.width - w) / 2,
+				top: rect.top,
+				width: w,
+				height: h
+			};
+		}
+
 		function target() {
 			var panel = document.getElementById('startPanel');
 			if (isVisible(panel)) {
 				var logo = document.getElementById('startLogo');
-				if (isVisible(logo)) {
-					var l = rectOf(logo);
-					return {
-						left: l.left + l.width * 0.15,
-						top: l.top,
-						width: l.width * 0.7,
-						height: Math.max(56, l.height)
-					};
-				}
+				if (isVisible(logo)) return centred(rectOf(logo), 260, 88);
 				var background = document.getElementById('startBackground');
-				if (isVisible(background)) {
-					var rect = rectOf(background);
-					return {
-						left: rect.left + rect.width * 0.2,
-						top: rect.top + rect.height * 0.1,
-						width: rect.width * 0.6,
-						height: Math.min(120, rect.height * 0.18)
-					};
-				}
-				var panelRect = rectOf(panel);
-				return {
-					left: panelRect.left + panelRect.width * 0.15,
-					top: panelRect.top + panelRect.height * 0.06,
-					width: panelRect.width * 0.7,
-					height: Math.min(120, panelRect.height * 0.14)
-				};
+				if (isVisible(background)) return centred(rectOf(background), 240, 96);
+				return centred(rectOf(panel), 260, 88);
 			}
 			return gameRect();
 		}
