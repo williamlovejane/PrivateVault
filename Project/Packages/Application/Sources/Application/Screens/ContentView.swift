@@ -11,6 +11,7 @@ import Persistence
 import Settings
 import Shared
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
 	
@@ -20,6 +21,10 @@ struct ContentView: View {
 	@EnvironmentObject private var settings: UserSettings
 	@EnvironmentObject private var passcodeManager: PasscodeManager
 	@EnvironmentObject private var persistenceController: PersistenceManager
+	/// Whether at least one download is transferring right now. Only the
+	/// derived flag is stored, so the per-tick progress updates in
+	/// DownloadManager don't re-render the whole gallery.
+	@State private var hasActiveDownload = false
 
 	/// When unlocked with the decoy passcode, show a completely data-free vault.
 	private var duressMode: Bool { passcodeManager.duressMode }
@@ -78,6 +83,9 @@ struct ContentView: View {
 				          !appState.isLocked {
 					DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 				}
+				// The idle-timer flag is ignored (and reset) in the background,
+				// so it has to be re-applied every time the scene activates.
+				applyIdleTimer()
 			}
 			.environmentObject(appState)
 			.environmentObject(filter)
@@ -97,6 +105,36 @@ struct ContentView: View {
 			if !locked, DownloadManager.shared.pendingRequest != nil {
 				DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 			}
+			applyIdleTimer()
+		}
+		.onReceive(DownloadManager.shared.$tasks
+			.map { tasks in tasks.contains { $0.state == .downloading } }
+			.removeDuplicates()) { active in
+			hasActiveDownload = active
+			applyIdleTimer()
+		}
+		.onChange(of: settings.keepScreenAwake) { _, _ in
+			applyIdleTimer()
+		}
+		.onAppear {
+			applyIdleTimer()
+		}
+		.onDisappear {
+			// Never leave the screen pinned on after this screen goes away.
+			UIApplication.shared.isIdleTimerDisabled = false
+		}
+	}
+
+	/// Keeps the display awake only while it is genuinely useful: a download
+	/// is running, the user asked for it, the app is in the foreground and
+	/// the vault isn't sitting behind the lock screen.
+	private func applyIdleTimer() {
+		let keepAwake = settings.keepScreenAwake
+			&& hasActiveDownload
+			&& scenePhase == .active
+			&& !appState.isLocked
+		if UIApplication.shared.isIdleTimerDisabled != keepAwake {
+			UIApplication.shared.isIdleTimerDisabled = keepAwake
 		}
 	}
 

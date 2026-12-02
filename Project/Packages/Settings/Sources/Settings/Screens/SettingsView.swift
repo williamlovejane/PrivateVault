@@ -112,6 +112,14 @@ public struct SettingsView: View {
 				Toggle(isOn: $settings.hapticFeedback) {
 					Text(L("Haptic Feedback"))
 				}
+				Toggle(isOn: $settings.keepScreenAwake) {
+					VStack(alignment: .leading, spacing: 2) {
+						Text(L("Keep Screen Awake"))
+						Text(L("Prevents the screen from locking while a download is running."))
+							.font(.caption)
+							.foregroundColor(.secondary)
+					}
+				}
 				VStack(alignment: .leading, spacing: 6) {
 					HStack {
 						Text(L("Icon Size"))

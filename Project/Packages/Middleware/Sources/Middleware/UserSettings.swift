@@ -71,6 +71,13 @@ public class UserSettings: ObservableObject {
 	@Published public var hapticFeedback = UserDefaults.standard.object(forKey: .hapticFeedback) as? Bool ?? true {
 		didSet { UserDefaults.standard.set(hapticFeedback, forKey: .hapticFeedback) }
 	}
+
+	/// Keeps the screen from dimming and auto-locking while a download is
+	/// running. Only honoured while the app is in the foreground; the value
+	/// is restored as soon as every download has finished.
+	@Published public var keepScreenAwake = UserDefaults.standard.object(forKey: .keepScreenAwake) as? Bool ?? true {
+		didSet { UserDefaults.standard.set(keepScreenAwake, forKey: .keepScreenAwake) }
+	}
 	
 	@Published public var appMode: AppMode = AppMode(rawValue: UserDefaults.standard.integer(forKey: .appMode)) ?? .files {
 		didSet { UserDefaults.standard.set(appMode.rawValue, forKey: .appMode) }
@@ -96,5 +103,6 @@ private extension String {
 	static let showDetails = "showDetails"
 	static let sound = "sound"
 	static let hapticFeedback = "hapticFeedback"
+	static let keepScreenAwake = "keepScreenAwake"
 	static let appMode = "appMode"
 }
