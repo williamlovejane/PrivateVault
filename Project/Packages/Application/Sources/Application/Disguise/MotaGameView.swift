@@ -106,8 +106,6 @@ struct MotaGameView: UIViewRepresentable {
 				storage.clear()
 			case "arm":
 				arm()
-			case "tick":
-				tick()
 			case "unlock":
 				unlock()
 			default:
@@ -126,12 +124,6 @@ struct MotaGameView: UIViewRepresentable {
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
 				generator.impactOccurred(intensity: 0.55)
 			}
-		}
-
-		/// One of the three corner taps counted. A light tick confirms it
-		/// without being audible or obvious.
-		private func tick() {
-			UIImpactFeedbackGenerator(style: .light).impactOccurred()
 		}
 
 		/// Stage two completed: hand over to the passcode screen.

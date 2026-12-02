@@ -322,7 +322,6 @@ enum MotaScripts {
 			if (!lastTapAt || now - lastTapAt > TAP_GAP_MS) tapCount = 0;
 			lastTapAt = now;
 			tapCount++;
-			post({ t: 'tick', n: tapCount });
 			if (tapCount >= TAPS_NEEDED) {
 				armed = false;
 				tapCount = 0;
