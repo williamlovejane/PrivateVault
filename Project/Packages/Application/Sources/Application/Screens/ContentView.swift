@@ -83,6 +83,12 @@ struct ContentView: View {
 				          !appState.isLocked {
 					DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 				}
+				if phase == .active {
+					// Background transfers can finish while the app is
+					// suspended; refresh before anything tries to read them.
+					DownloadManager.shared.refreshFromSystem()
+					DownloadManager.shared.redeliverPendingImports()
+				}
 				// The idle-timer flag is ignored (and reset) in the background,
 				// so it has to be re-applied every time the scene activates.
 				applyIdleTimer()
@@ -118,6 +124,11 @@ struct ContentView: View {
 		}
 		.onAppear {
 			applyIdleTimer()
+			// A background transfer can finish while no UI is observing the
+			// notification. Pick those up once the gallery is on screen.
+			DispatchQueue.main.async {
+				DownloadManager.shared.redeliverPendingImports()
+			}
 		}
 		.onDisappear {
 			// Never leave the screen pinned on after this screen goes away.
@@ -143,6 +154,9 @@ struct ContentView: View {
 	private func handleDownloadFinished(_ note: Notification) {
 		guard let id = note.userInfo?["id"] as? UUID,
 		      let url = note.userInfo?["url"] as? URL else { return }
+		// The same completion can arrive from the delegate and from the
+		// gallery-appears sweep; only the first one imports.
+		guard DownloadManager.shared.beginImport(id: id) else { return }
 		let folderID = note.userInfo?["folderID"] as? String
 		let folder = folderID.flatMap { folder(with: $0) }
 		persistenceController.importDownload(at: url, folder: folder) { success in

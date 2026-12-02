@@ -9,6 +9,8 @@
 
 import Combine
 import Foundation
+import UIKit
+import UserNotifications
 
 public enum DownloadState: String, Codable {
 	case downloading
@@ -118,11 +120,39 @@ public final class DownloadManager: ObservableObject {
 		Self.storageRoot.appendingPathComponent("files/\(id.uuidString)", isDirectory: true)
 	}
 
+	/// Background sessions are scoped by this identifier. Keep it stable: the
+	/// system uses it to hand finished transfers back to the app after a
+	/// relaunch, and changing it would orphan anything already in flight.
+	public static let backgroundSessionIdentifier = "com.emiliopelaez.Private-Vault.downloads"
+
+	/// A background `URLSession` runs its transfers in the system's own daemon,
+	/// so a download keeps going while the app is suspended or the screen is
+	/// locked. The trade-off is that progress callbacks pause with the app:
+	/// the byte count freezes at its last reported value and the finished file
+	/// is handed over on the next launch (or background wake-up).
 	private lazy var session: URLSession = {
+		let configuration = URLSessionConfiguration.background(withIdentifier: Self.backgroundSessionIdentifier)
+		// A download the user just asked for should start now, not whenever
+		// the system feels like spending the battery.
+		configuration.isDiscretionary = false
+		configuration.sessionSendsLaunchEvents = true
+		configuration.waitsForConnectivity = true
 		let delegate = DownloadSessionDelegate()
 		delegate.manager = self
-		return URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+		return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
 	}()
+
+	/// Held between `handleEventsForBackgroundURLSession` and
+	/// `urlSessionDidFinishEvents`. The system expects it to be called exactly
+	/// once, otherwise it stops waking the app for this session.
+	private var backgroundEventsCompletion: (() -> Void)?
+
+	/// Tasks whose import is already running during this launch. A finished
+	/// download can be announced twice (completion callback + gallery
+	/// appearing), and importing twice would duplicate the file.
+	private var importingImports: Set<UUID> = []
+	/// Notification permission is asked for at most once per launch.
+	private var didRequestNotificationAuthorization = false
 
 	private var activeTasks: [UUID: URLSessionDownloadTask] = [:]
 	/// Tasks explicitly removed by the user. The session delegate consults
@@ -138,22 +168,14 @@ public final class DownloadManager: ObservableObject {
 		// tasks without overwriting their saved metadata first.
 		destinationFolderIdentifier = storedFolder
 		pruneOrphanFiles()
-		// A download can finish just before the app is killed. If its staged
-		// file is still present, re-deliver it once observers are set up.
+		// A transfer may have finished while the app was suspended: the file is
+		// already staged and only the import is missing.
 		DispatchQueue.main.async { [self] in
-			for task in tasks where task.state == .completed {
-				let files = (try? FileManager.default.contentsOfDirectory(at: fileDirectory(for: task.id),
-				                                                         includingPropertiesForKeys: nil)) ?? []
-				guard let file = files.first else { continue }
-				NotificationCenter.default.post(name: Self.didFinishNotification,
-				                                object: nil,
-				                                userInfo: [
-													"id": task.id,
-													"url": file,
-													"folderID": task.folderIdentifier ?? "",
-												])
-			}
+			redeliverPendingImports()
 		}
+		// Tasks the system kept alive across the launch are marked as running
+		// again; the rest stay resumable.
+		reconcileSystemTasks()
 	}
 
 	private func createDirectories() {
@@ -183,6 +205,91 @@ public final class DownloadManager: ObservableObject {
 				try? fm.removeItem(at: entry)
 			}
 		}
+	}
+
+	// MARK: - Background session handover
+
+	/// Called from the app delegate when iOS relaunches the app to deliver
+	/// events for the background session. The session (and its delegate) must
+	/// exist before this returns, or the pending events are dropped.
+	public func attachBackgroundSession(completionHandler: @escaping () -> Void) {
+		backgroundEventsCompletion = completionHandler
+		_ = session
+		reconcileSystemTasks()
+	}
+
+	fileprivate func backgroundEventsDidFinish() {
+		let handler = backgroundEventsCompletion
+		backgroundEventsCompletion = nil
+		handler?()
+	}
+
+	/// Lines the in-memory task list up with what the system actually has in
+	/// flight. A task is only shown as running once it is backed by a real
+	/// system task, so `pause` and `remove` can always reach it.
+	private func reconcileSystemTasks() {
+		session.getAllTasks { [weak self] systemTasks in
+			let downloads = systemTasks.compactMap { $0 as? URLSessionDownloadTask }
+			Task { @MainActor in
+				guard let self else { return }
+				var live: [UUID: URLSessionDownloadTask] = [:]
+				for task in downloads {
+					guard let id = Self.identifier(from: task.taskDescription) else { continue }
+					live[id] = task
+				}
+				for index in self.tasks.indices {
+					let id = self.tasks[index].id
+					if let task = live[id] {
+						self.activeTasks[id] = task
+						self.tasks[index].state = .downloading
+						self.tasks[index].errorMessage = nil
+					} else if self.tasks[index].state == .downloading {
+						// Nothing is carrying it any more; offer it as resumable
+						// instead of showing a progress bar that never moves.
+						self.tasks[index].state = .paused
+					}
+				}
+				self.saveTasks()
+			}
+		}
+	}
+
+	/// Re-reads the system's in-flight transfers. Call when the app returns to
+	/// the foreground: a transfer can finish or fail while suspended, and the
+	/// list should not keep showing a stale progress bar.
+	public func refreshFromSystem() {
+		reconcileSystemTasks()
+	}
+
+	private static func identifier(from description: String?) -> UUID? {
+		guard let first = description?.split(separator: "|", maxSplits: 1).first else { return nil }
+		return UUID(uuidString: String(first))
+	}
+
+	/// Re-hands finished downloads to the vault. Safe to call more than once:
+	/// the importer refuses a task it is already working on, and a successful
+	/// import removes the staged file so it is never offered again.
+	public func redeliverPendingImports() {
+		for task in tasks where task.state == .completed {
+			let files = (try? FileManager.default.contentsOfDirectory(at: fileDirectory(for: task.id),
+			                                                         includingPropertiesForKeys: nil)) ?? []
+			guard let file = files.first else { continue }
+			NotificationCenter.default.post(name: Self.didFinishNotification,
+			                                object: nil,
+			                                userInfo: [
+													"id": task.id,
+													"url": file,
+													"folderID": task.folderIdentifier ?? "",
+												])
+		}
+	}
+
+	/// Claims a finished download for import. Returns false when the same task
+	/// is already being imported.
+	public func beginImport(id: UUID) -> Bool {
+		guard !importingImports.contains(id) else { return false }
+		importingImports.insert(id)
+		return true
 	}
 
 	// MARK: - Public actions
@@ -258,6 +365,7 @@ public final class DownloadManager: ObservableObject {
 		                            folderIdentifier: folderIdentifier ?? destinationFolderIdentifier)
 		tasks.insert(info, at: 0)
 		saveTasks()
+		requestNotificationAuthorizationIfNeeded()
 		start(info)
 		return info.id
 	}
@@ -313,6 +421,7 @@ public final class DownloadManager: ObservableObject {
 	}
 
 	public func markImported(id: UUID, success: Bool) {
+		importingImports.remove(id)
 		guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
 		if success {
 			tasks[index].state = .completed
@@ -367,6 +476,7 @@ public final class DownloadManager: ObservableObject {
 		removeResumeData(for: id)
 		update(id: id, state: .completed, received: 1, total: 1)
 		guard let info = tasks.first(where: { $0.id == id }) else { return }
+		notifyFinished(info)
 		NotificationCenter.default.post(name: Self.didFinishNotification,
 		                                object: nil,
 		                                userInfo: [
@@ -374,6 +484,26 @@ public final class DownloadManager: ObservableObject {
 											"url": fileURL,
 											"folderID": info.folderIdentifier ?? "",
 										])
+	}
+
+	/// A background transfer can finish while the app has no visible UI, so a
+	/// local notification is the only way the user learns about it.
+	private func notifyFinished(_ info: DownloadTaskInfo) {
+		guard UIApplication.shared.applicationState != .active else { return }
+		let content = UNMutableNotificationContent()
+		content.title = L("Download complete")
+		content.body = info.fileName
+		content.sound = .default
+		let request = UNNotificationRequest(identifier: "download-\(info.id.uuidString)",
+		                                    content: content,
+		                                    trigger: nil)
+		UNUserNotificationCenter.current().add(request)
+	}
+
+	private func requestNotificationAuthorizationIfNeeded() {
+		guard !didRequestNotificationAuthorization else { return }
+		didRequestNotificationAuthorization = true
+		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 	}
 
 	fileprivate func rename(id: UUID, to name: String) {
@@ -514,6 +644,15 @@ private final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegat
 			Task { @MainActor in
 				self.manager?.update(id: id, state: .failed, errorMessage: error.localizedDescription)
 			}
+		}
+	}
+
+	/// Tells the system the app has processed everything for this background
+	/// session. Without it iOS stops relaunching the app for future transfers.
+	func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+		guard let manager else { return }
+		Task { @MainActor in
+			manager.backgroundEventsDidFinish()
 		}
 	}
 

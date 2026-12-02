@@ -287,3 +287,4 @@
 "List" = "列表";
 "Keep Screen Awake" = "下载时保持常亮";
 "Prevents the screen from locking while a download is running." = "有下载任务进行时，阻止屏幕自动变暗和锁定。";
+"Download complete" = "下载完成";
