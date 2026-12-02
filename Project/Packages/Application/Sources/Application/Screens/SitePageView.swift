@@ -6,7 +6,7 @@
 //  Each site gets its own chrome-less page (no navigation/address bar and
 //  no tab bar); reopening the same site reuses the already-loaded page.
 //  Pull down inside the page to refresh. The home button closes the page
-//  and returns to the gallery.
+//  and returns to the gallery; the button next to it reloads the page.
 //
 
 import Settings
@@ -89,13 +89,30 @@ public struct SitePageView: View {
 			// Respects the safe area so the page content starts below the
 			// Dynamic Island instead of running underneath it.
 			WebViewHost(webView: store.page(for: url))
-			ColorButton(color: .teal, imageName: "house.fill") {
-				onClose()
+			HStack(spacing: 12) {
+				ColorButton(color: .teal, imageName: "house.fill") {
+					onClose()
+				}
+				ColorButton(color: .blue, imageName: "arrow.clockwise") {
+					reloadPage()
+				}
 			}
 			.padding(.leading, 16)
 			.padding(.bottom, 10)
 		}
 		.background(Color(.systemBackground).ignoresSafeArea())
+	}
+
+	/// Reloads the page in place. A page whose first load failed has no
+	/// current URL yet, so `reload()` would do nothing — fall back to the
+	/// original address in that case.
+	private func reloadPage() {
+		let webView = store.page(for: url)
+		if webView.url != nil {
+			webView.reload()
+		} else {
+			webView.load(URLRequest(url: url))
+		}
 	}
 }
 
