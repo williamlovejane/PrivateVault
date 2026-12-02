@@ -118,13 +118,14 @@ enum MotaScripts {
 		var MOVE_PX = 60;
 		var PAD = 20;
 
-		// Stage two: three quick taps in the bottom-left corner. A pause
-		// longer than TAP_GAP_MS restarts the count, and nothing at all
-		// happens after ARM_WINDOW_MS.
+		// Stage two: three quick taps in the bottom-left corner. The three
+		// have to be consecutive — a slower gap than TAP_GAP_MS, a touch
+		// somewhere else, or a drag in between cancels the sequence and the
+		// entry has to be armed again with a fresh hold.
 		var TAPS_NEEDED = 3;
-		var TAP_GAP_MS = 1600;
+		var TAP_GAP_MS = 900;
 		var TAP_MAX_MS = 700;
-		var ARM_WINDOW_MS = 9000;
+		var ARM_WINDOW_MS = 6000;
 		var TAP_SLOP_PX = 24;
 
 		var holding = false;
@@ -312,19 +313,33 @@ enum MotaScripts {
 			post({ t: 'arm' });
 		}
 
+		// Ends an armed (or half-finished) sequence. After this the corner
+		// ignores taps until the hold arms the entry again.
+		function disarm() {
+			armed = false;
+			tapCount = 0;
+			lastTapAt = 0;
+			tapActive = false;
+		}
+
 		function registerTap() {
 			var now = Date.now();
+			// Anything irregular ends the sequence outright: a pause that is
+			// too long, or running out of the window. The entry then has to
+			// be armed again with a fresh hold, so a half-finished sequence
+			// can never be completed by accident later on.
 			if (!armed || now > armUntil) {
-				armed = false;
-				tapCount = 0;
+				disarm();
 				return;
 			}
-			if (!lastTapAt || now - lastTapAt > TAP_GAP_MS) tapCount = 0;
+			if (lastTapAt && now - lastTapAt > TAP_GAP_MS) {
+				disarm();
+				return;
+			}
 			lastTapAt = now;
 			tapCount++;
 			if (tapCount >= TAPS_NEEDED) {
-				armed = false;
-				tapCount = 0;
+				disarm();
 				fire();
 			}
 		}
@@ -360,14 +375,22 @@ enum MotaScripts {
 			// While armed, the corner belongs to the entry: the taps are
 			// taken before the game sees them, so counting them never moves
 			// the hero or opens a menu.
-			if (armed && inside(touch.clientX, touch.clientY, tapBox(), 14)) {
-				tapActive = true;
-				tapStartedAt = Date.now();
-				tapOriginX = touch.clientX;
-				tapOriginY = touch.clientY;
-				event.preventDefault();
-				event.stopPropagation();
-				return;
+			//
+			// A touch anywhere else breaks the sequence — three taps with a
+			// detour in between are not a deliberate entry, and the whole
+			// thing has to be started over.
+			if (armed) {
+				if (!inside(touch.clientX, touch.clientY, tapBox(), 14)) {
+					disarm();
+				} else {
+					tapActive = true;
+					tapStartedAt = Date.now();
+					tapOriginX = touch.clientX;
+					tapOriginY = touch.clientY;
+					event.preventDefault();
+					event.stopPropagation();
+					return;
+				}
 			}
 
 			var rect = target();
@@ -389,7 +412,8 @@ enum MotaScripts {
 			if (tapActive &&
 				(Math.abs(touch.clientX - tapOriginX) > TAP_SLOP_PX ||
 				 Math.abs(touch.clientY - tapOriginY) > TAP_SLOP_PX)) {
-				tapActive = false;
+				// A drag is not a tap: the whole sequence starts over.
+				disarm();
 			}
 			if (!holding) return;
 			if (Math.abs(touch.clientX - originX) > MOVE_PX ||
@@ -401,7 +425,12 @@ enum MotaScripts {
 				tapActive = false;
 				event.preventDefault();
 				event.stopPropagation();
-				if (Date.now() - tapStartedAt <= TAP_MAX_MS) registerTap();
+				if (Date.now() - tapStartedAt <= TAP_MAX_MS) {
+					registerTap();
+				} else {
+					// Held too long to be a tap.
+					disarm();
+				}
 				return;
 			}
 			holding = false;
@@ -427,10 +456,7 @@ enum MotaScripts {
 				holding = false;
 				arm();
 			}
-			if (armed && Date.now() > armUntil) {
-				armed = false;
-				tapCount = 0;
-			}
+			if (armed && Date.now() > armUntil) disarm();
 			if (!markerOn) return;
 
 			var rect = target();
