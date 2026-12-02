@@ -148,14 +148,22 @@ struct MotaGameView: UIViewRepresentable {
 		func webView(_ webView: WKWebView,
 		             decidePolicyFor navigationAction: WKNavigationAction,
 		             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+			// Only the two entry URLs are intercepted. The game itself is
+			// served from the same scheme, so cancelling every `mota://`
+			// navigation would blank the whole app.
 			if let url = navigationAction.request.url, url.scheme == MotaAssets.scheme {
-				decisionHandler(.cancel)
 				switch url.host {
-				case "arm": arm()
-				case "unlock": unlock()
-				default: break
+				case "arm":
+					decisionHandler(.cancel)
+					arm()
+					return
+				case "unlock":
+					decisionHandler(.cancel)
+					unlock()
+					return
+				default:
+					break
 				}
-				return
 			}
 			decisionHandler(.allow)
 		}
