@@ -49,7 +49,10 @@ public class ItemFilter: ObservableObject {
 	}
 	
 	public func apply(_ item: StoredItem) -> Bool {
-		if !selectedTypes.isEmpty, !selectedTypes.contains(item.dataType) {
+		// A disguised website is presented as a photo everywhere, including
+		// the type filter, so it never shows up in a list of websites.
+		let type = item.isCamouflaged ? StoredItem.DataType.image : item.dataType
+		if !selectedTypes.isEmpty, !selectedTypes.contains(type) {
 			return false
 		}
 		if !selectedTags.isEmpty, !selectedTags.allSatisfy({ item.tags?.contains($0) ?? false }) {

@@ -45,6 +45,9 @@ struct GalleryView: View {
 	@State var currentFolder: Folder?
 	/// Website file currently opened as a standalone page (no browser chrome).
 	@State var openSite: OpenSite?
+	/// Disguised entry opened as a photo. Its real address is only reachable
+	/// through the tap sequence inside that screen.
+	@State var camouflagedItem: StoredItem?
 	/// Cache of standalone website pages so reopening the same site reuses
 	/// the already-loaded page instead of creating a new one.
 	@StateObject var sitePageStore = SitePageStore()
@@ -90,6 +93,7 @@ struct GalleryView: View {
 			currentSheet = nil
 			previewSelection = nil
 			openSite = nil
+			camouflagedItem = nil
 			itemBeingDeleted = nil
 		}
 		.onChange(of: currentSheet) { _, newValue in
@@ -115,6 +119,9 @@ struct GalleryView: View {
 		}
 		.onAppear {
 			persistenceController.fatalErrorString.map { currentAlert = .persistenceFatalError($0) }
+			// Items imported before fingerprints existed need a one-time pass so
+			// the list can show sizes and flag duplicates.
+			persistenceController.indexMissingFingerprints()
 			if demoContent && !demoFolders {
 				appState.currentFolder = folders.first { $0.name == "My Files" }
 			}
@@ -138,7 +145,6 @@ struct GalleryView: View {
 			                selectedItems: $selectedItems,
 			                folder: currentFolder,
 			                selection: select,
-			                onPullDown: openBrowser,
 			                contextMenu: contextMenu,
 			                folderContextMenu: folderContextMenu)
 				.id(currentFolder?.identifier ?? "Home Folder")
@@ -159,11 +165,24 @@ struct GalleryView: View {
 		}
 		.sheet(item: $currentSheet, content: sheetFor)
 		.fullScreenCover(item: $openSite, content: siteCover)
+		.fullScreenCover(item: $camouflagedItem, content: camouflageCover)
 	}
 
 	func siteCover(_ site: OpenSite) -> some View {
 		SitePageView(store: sitePageStore, url: site.url) {
 			openSite = nil
+		}
+	}
+
+	/// The photo looks like any other picture; the gallery only learns the
+	/// address when the hidden sequence in it completes. The short delay lets
+	/// the photo close before the page cover comes up.
+	func camouflageCover(_ item: StoredItem) -> some View {
+		CamouflageImageView(item: item) { url in
+			camouflagedItem = nil
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+				openSite = OpenSite(url: url)
+			}
 		}
 	}
 }

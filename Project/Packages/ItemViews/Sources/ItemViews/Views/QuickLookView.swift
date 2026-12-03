@@ -62,14 +62,22 @@ public struct QuickLookView: UIViewControllerRepresentable {
 			let index: Int
 			let storedItem: StoredItem
 			var diskItem: DiskStore.Item?
-			
-			var previewItemURL: URL?
+			/// True while the file is being written out.
+			var isLoading = false
+
+			/// Only handed to Quick Look once the file really exists.
+			///
+			/// The path can be worked out before that, but pointing Quick
+			/// Look at a file that is not on disk yet shows the system's
+			/// "cannot preview" page — and that page then sticks around for
+			/// the rest of the session, which is why pictures appeared broken
+			/// at random while swiping quickly.
+			var previewItemURL: URL? { diskItem?.url }
 			var previewItemTitle: String? { storedItem.name }
-			
-			init(index: Int, item: StoredItem, url: URL?) {
+
+			init(index: Int, item: StoredItem) {
 				self.index = index
 				self.storedItem = item
-				self.previewItemURL = url
 			}
 		}
 		
@@ -77,16 +85,18 @@ public struct QuickLookView: UIViewControllerRepresentable {
 		let items: [PreviewItem]
 		
 		private let initialIndex: Int
-		private var indicesLoaded = IndexSet()
 		private var observer: Any?
+
+		/// How many pictures either side of the visible one to get ready in
+		/// advance. A swipe therefore lands on a file that is already on
+		/// disk instead of an empty page.
+		private let prefetchRadius = 2
 		
 		init(store: DiskStore, selection: QuickLookView.Selection) {
 			self.store = store
 			self.items = selection.items
 				.enumerated()
-				.map {
-					PreviewItem(index: $0, item: $1, url: try? store.url(for: $1))
-				}
+				.map { PreviewItem(index: $0, item: $1) }
 			self.initialIndex = selection.selectedIndex
 			super.init(nibName: nil, bundle: nil)
 			
@@ -106,6 +116,7 @@ public struct QuickLookView: UIViewControllerRepresentable {
 			delegate = self
 			dataSource = self
 			currentPreviewItemIndex = initialIndex
+			prepare(around: initialIndex)
 		}
 		
 		func releaseTemporaryFiles() {
@@ -119,23 +130,32 @@ public struct QuickLookView: UIViewControllerRepresentable {
 		}
 		
 		private func currentPreviewItemIndexDidChange(_ index: Int) {
-			guard (0 ..< items.count).contains(index) else { return }
-			guard !indicesLoaded.contains(index) else { return }
-			indicesLoaded.insert(index)
-			loadItem(items[index]) { _ in
-				self.refreshCurrentPreviewItem()
+			guard items.indices.contains(index) else { return }
+			prepare(around: index)
+		}
+
+		private func prepare(around index: Int) {
+			for offset in -prefetchRadius ... prefetchRadius {
+				let target = index + offset
+				guard items.indices.contains(target) else { continue }
+				load(items[target])
 			}
 		}
 		
-		private func loadItem(_ item: PreviewItem, completion: @escaping (Result<Void, Error>) -> Void = { _ in }) {
-			store.add(item.storedItem) { result in
-				switch result {
-				case let .success(diskItem):
-					item.diskItem = diskItem
-					completion(.success(()))
-				case let .failure(error):
-					completion(.failure(error))
-				}
+		private func load(_ item: PreviewItem) {
+			// Once per item: every extra `add` bumps a reference count that
+			// `releaseTemporaryFiles` only decrements once, which would leave
+			// copies of the pictures behind in the temporary folder.
+			guard item.diskItem == nil, !item.isLoading else { return }
+			item.isLoading = true
+			store.add(item.storedItem) { [weak self] result in
+				item.isLoading = false
+				guard case let .success(diskItem) = result else { return }
+				item.diskItem = diskItem
+				guard let self, item.index == self.currentPreviewItemIndex else { return }
+				// The page was built before the file existed; rebuild it now
+				// that there is something to show.
+				self.refreshCurrentPreviewItem()
 			}
 		}
 	}

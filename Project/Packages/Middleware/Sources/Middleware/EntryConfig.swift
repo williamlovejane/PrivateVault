@@ -11,6 +11,7 @@
 
 import CoreGraphics
 import Foundation
+import Persistence
 
 /// A rectangle in screen space, stored as fractions of the viewport so it
 /// survives rotation, split view and any device size.
@@ -133,18 +134,46 @@ public struct EntryConfig: Codable, Equatable {
 
 	private static let key = "entryConfig"
 
+	/// Next to the vault's database rather than in the preferences domain.
+	///
+	/// The entry geometry is the only way back into the vault, and the
+	/// preferences are not as durable as the container: moving the app
+	/// between private and shared inside LiveContainer, or reinstalling,
+	/// can leave the container intact while the settings come back empty.
+	/// When that happened the entry silently fell back to its built-in spot
+	/// and the configured one looked broken. A plain file survives both.
+	///
+	/// It sits inside the camouflage folder under a name that reads like an
+	/// image crop, not in the vault root where "entry-config" would give the
+	/// hidden gesture away to anyone browsing the container.
+	private static var fileURL: URL {
+		CamouflageConfig.supportDirectory.appendingPathComponent("frame.json")
+	}
+
 	public static func load() -> EntryConfig {
+		if let data = try? Data(contentsOf: fileURL),
+		   let config = try? JSONDecoder().decode(EntryConfig.self, from: data) {
+			return config
+		}
+		// Builds before the file existed kept the value in the prefs only;
+		// adopt it once so an existing setup is not lost on upgrade.
 		guard let text = UserDefaults.standard.string(forKey: key),
 		      let data = text.data(using: .utf8),
 		      let config = try? JSONDecoder().decode(EntryConfig.self, from: data) else {
 			return .standard
 		}
+		config.save()
 		return config
 	}
 
 	public func save() {
-		guard let data = try? JSONEncoder().encode(self),
-		      let text = String(data: data, encoding: .utf8) else { return }
-		UserDefaults.standard.set(text, forKey: EntryConfig.key)
+		guard let data = try? JSONEncoder().encode(self) else { return }
+		CamouflageConfig.ensureSupportDirectory()
+		try? data.write(to: Self.fileURL, options: .atomic)
+		// Kept as a mirror: harmless, and an older build still finds the
+		// settings if it is ever installed over this one.
+		if let text = String(data: data, encoding: .utf8) {
+			UserDefaults.standard.set(text, forKey: Self.key)
+		}
 	}
 }

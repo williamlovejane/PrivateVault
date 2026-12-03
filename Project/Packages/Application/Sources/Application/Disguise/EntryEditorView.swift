@@ -19,12 +19,17 @@ struct EntryEditorView: View {
 	@Environment(\.dismiss) private var dismiss
 
 	@State private var draft: EntryConfig
+	/// The config the game underneath is actually given. Dragging a box only
+	/// touches `draft`; the game is only re-fed when a test starts, so a
+	/// drag never reaches the web view.
+	@State private var applied: EntryConfig
 	@State private var playing = false
 	@State private var triggered = false
 	@State private var sizing = CGSize.zero
 
 	init(config: EntryConfig) {
 		_draft = State(initialValue: config)
+		_applied = State(initialValue: config)
 	}
 
 	var body: some View {
@@ -37,7 +42,7 @@ struct EntryEditorView: View {
 				ZStack {
 					MotaGameView(onUnlock: { fire() },
 					             showsMarker: false,
-					             entry: draft,
+					             entry: applied,
 					             interactive: playing,
 					             storageName: "preview.sav.json")
 						.ignoresSafeArea()
@@ -129,6 +134,7 @@ struct EntryEditorView: View {
 				Spacer()
 				Button {
 					draft = draft.resolved(for: sizing)
+					applied = draft
 					playing = true
 				} label: {
 					Label(L("Try it"), systemImage: "play.fill")
@@ -183,9 +189,13 @@ struct EntryEditorView: View {
 	/// real viewport size is known.
 	private func prepare(for size: CGSize) {
 		guard size.width > 0, size.height > 0 else { return }
+		let first = sizing == .zero
 		sizing = size
 		if draft.holdRegion == nil || draft.tapRegion == nil {
 			draft = draft.resolved(for: size)
+			applied = draft
+		} else if first {
+			applied = draft.resolved(for: size)
 		}
 	}
 
@@ -222,11 +232,20 @@ private struct EntryRegionBox: View {
 	@Binding var region: EntryRegion
 	let size: CGSize
 
-	@State private var moveOrigin: EntryRegion?
-	@State private var resizeOrigin: EntryRegion?
+	/// The box in points while a drag is in flight. It is local to this
+	/// subview on purpose: routing every frame back through `@State` in the
+	/// editor would re-render the whole screen — including the embedded game
+	/// view — sixty times a second, which is what made the box trail behind
+	/// the finger and leave a ghost of itself behind.
+	@State private var live: CGRect?
+	@State private var start: CGRect?
+
+	private var box: CGRect {
+		live ?? region.rect(in: size)
+	}
 
 	var body: some View {
-		let rect = region.rect(in: size)
+		let rect = box
 		ZStack(alignment: .bottomTrailing) {
 			RoundedRectangle(cornerRadius: 10, style: .continuous)
 				.fill(color.opacity(0.16))
@@ -246,48 +265,82 @@ private struct EntryRegionBox: View {
 				.contentShape(Rectangle())
 				.gesture(moveGesture)
 
+			// The handle sits inside the box: a control straddling the edge
+			// is outside its parent's frame, and taps there are unreliable.
 			ZStack {
-				Circle().fill(color).frame(width: 28, height: 28)
+				Circle().fill(color).frame(width: 26, height: 26)
 				Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 2)
-					.frame(width: 28, height: 28)
+					.frame(width: 26, height: 26)
 				Image(systemName: "arrow.up.left.and.arrow.down.right")
 					.font(.system(size: 11, weight: .bold))
 					.foregroundColor(.white)
 			}
-			.offset(x: 14, y: 14)
-			.gesture(resizeGesture)
+			.padding(6)
+			.contentShape(Circle())
+			.highPriorityGesture(resizeGesture)
 		}
 		.frame(width: max(rect.width, 1), height: max(rect.height, 1))
 		.position(x: rect.midX, y: rect.midY)
+		.onChange(of: size) { _, _ in discard() }
 	}
 
+	// MARK: - Dragging
+
+	// `coordinateSpace: .global` is not optional here. In the local space the
+	// box moves with the finger, so the touch's own translation keeps being
+	// cancelled out by the movement it caused — the box crawls along at a
+	// fraction of the drag.
 	private var moveGesture: some Gesture {
-		DragGesture(minimumDistance: 1)
+		DragGesture(minimumDistance: 0, coordinateSpace: .global)
 			.onChanged { value in
-				if moveOrigin == nil { moveOrigin = region }
-				guard let origin = moveOrigin, size.width > 0, size.height > 0 else { return }
-				var next = origin
-				next.x = origin.x + Double(value.translation.width) / Double(size.width)
-				next.y = origin.y + Double(value.translation.height) / Double(size.height)
-				next.x = min(max(0, next.x), 1 - origin.width)
-				next.y = min(max(0, next.y), 1 - origin.height)
-				region = next
+				guard size.width > 0, size.height > 0 else { return }
+				let base = begin()
+				var next = base
+				next.origin.x = min(max(0, base.minX + value.translation.width),
+				                    max(0, size.width - base.width))
+				next.origin.y = min(max(0, base.minY + value.translation.height),
+				                    max(0, size.height - base.height))
+				live = next
 			}
-			.onEnded { _ in moveOrigin = nil }
+			.onEnded { _ in commit() }
 	}
 
 	private var resizeGesture: some Gesture {
-		DragGesture(minimumDistance: 1)
+		DragGesture(minimumDistance: 0, coordinateSpace: .global)
 			.onChanged { value in
-				if resizeOrigin == nil { resizeOrigin = region }
-				guard let origin = resizeOrigin, size.width > 0, size.height > 0 else { return }
-				var next = origin
-				next.width = origin.width + Double(value.translation.width) / Double(size.width)
-				next.height = origin.height + Double(value.translation.height) / Double(size.height)
-				next.width = min(max(EntryRegion.minimum, next.width), 1 - origin.x)
-				next.height = min(max(EntryRegion.minimum, next.height), 1 - origin.y)
-				region = next
+				guard size.width > 0, size.height > 0 else { return }
+				let base = begin()
+				let minimum = max(40, min(size.width, size.height) * EntryRegion.minimum)
+				var next = base
+				next.size.width = min(max(minimum, base.width + value.translation.width),
+				                      max(minimum, size.width - base.minX))
+				next.size.height = min(max(minimum, base.height + value.translation.height),
+				                       max(minimum, size.height - base.minY))
+				live = next
 			}
-			.onEnded { _ in resizeOrigin = nil }
+			.onEnded { _ in commit() }
+	}
+
+	/// The frame a drag started from, latched once so the translation is
+	/// always measured against the same origin.
+	private func begin() -> CGRect {
+		if let start { return start }
+		let base = box
+		start = base
+		return base
+	}
+
+	private func commit() {
+		guard let next = live, size.width > 0, size.height > 0 else {
+			discard()
+			return
+		}
+		region = EntryRegion.around(next, in: size)
+		discard()
+	}
+
+	private func discard() {
+		live = nil
+		start = nil
 	}
 }

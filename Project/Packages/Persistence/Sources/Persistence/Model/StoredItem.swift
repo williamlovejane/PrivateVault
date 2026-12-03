@@ -14,13 +14,18 @@ public class StoredItem: NSManagedObject {
 		NSFetchRequest<StoredItem>(entityName: "StoredItem")
 	}
 	
+	@NSManaged public var contentHash: String?
 	@NSManaged public var data: Data?
 	@NSManaged public var dataTypeValue: Int16
 	@NSManaged public var fileExtension: String?
 	@NSManaged public var id: String?
+	/// A website entry that is displayed as a photo and only reveals its
+	/// address through the hidden gesture.
+	@NSManaged public var isCamouflaged: Bool
 	@NSManaged public var name: String?
 	@NSManaged public var previewData: Data?
 	@NSManaged public var remoteUrl: URL?
+	@NSManaged public var size: Int64
 	@NSManaged public var timestamp: Date?
 	@NSManaged public var folder: Folder?
 	@NSManaged public var tags: NSSet?

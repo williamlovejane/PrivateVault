@@ -45,6 +45,18 @@ public struct GalleryGridView<M: View, N: View>: View {
 	var filteredItems: [StoredItem] {
 		items.filter(filter.apply).sorted(by: settings.sort.apply)
 	}
+
+	/// Copies per content hash across the rows currently listed. Built from the
+	/// in-memory objects (no blob access) so it is cheap enough to recompute on
+	/// every body evaluation.
+	private var duplicateCounts: [String: Int] {
+		var counts: [String: Int] = [:]
+		for item in filteredItems {
+			guard let hash = item.contentHash, !hash.isEmpty else { continue }
+			counts[hash, default: 0] += 1
+		}
+		return counts
+	}
 	
 	public init(multipleSelection: Binding<Bool>, selectedItems: Binding<Set<StoredItem>>, folder: Folder?, selection: @escaping (StoredItem, [StoredItem]) -> Void, onPullDown: @escaping () -> Void = {}, contextMenu: @escaping (StoredItem) -> M, folderContextMenu: @escaping (Folder) -> N) {
 		self._multipleSelection = multipleSelection
@@ -86,6 +98,7 @@ public struct GalleryGridView<M: View, N: View>: View {
 			                selectFolder: { appState.currentFolder = $0 },
 			                selectItem: { self.selection($0, filteredItems) },
 			                onPullDown: onPullDown,
+			                duplicateCounts: duplicateCounts,
 			                contextMenu: contextMenu,
 			                folderContextMenu: folderContextMenu)
 		} else {
@@ -109,7 +122,6 @@ public struct GalleryGridView<M: View, N: View>: View {
 				.padding(4)
 				.padding(.bottom, 69)
 			}
-			.refreshable { onPullDown() }
 		}
 	}
 	
@@ -118,8 +130,8 @@ public struct GalleryGridView<M: View, N: View>: View {
 		return selectedItems.contains(item) ? .selected : .unselected
 	}
 
-	/// Empty galleries are wrapped in a scroll view so the pull-down gesture
-	/// (which summons the browser) keeps working when there is nothing to show.
+	/// Empty galleries are wrapped in a scroll view so the screen keeps the same
+	/// bounce as a populated gallery.
 	private func emptyState<Content: View>(@ViewBuilder content: () -> Content) -> some View {
 		let placeholder = content()
 		return GeometryReader { proxy in
@@ -131,7 +143,6 @@ public struct GalleryGridView<M: View, N: View>: View {
 				.frame(maxWidth: .infinity)
 				.frame(minHeight: proxy.size.height + 1)
 			}
-			.refreshable { onPullDown() }
 		}
 	}
 }

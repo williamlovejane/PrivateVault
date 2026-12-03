@@ -19,15 +19,48 @@ public class LockoutManager: ObservableObject {
 		unlockDate ?? .distantPast > Date()
 	}
 	
-	private let unlockDateKey = "unlockDateKey"
-	private let keychain = Keychain()
-	
-	public init() {
-		let interval = keychain[data: unlockDateKey]?.withUnsafeBytes { $0.load(as: Double.self) } as TimeInterval?
-		self.unlockDate = interval.map { Date(timeIntervalSinceReferenceDate: $0) }
-		guard unlockDate ?? .distantPast > Date() else { return }
-		createTimer()
+private let unlockDateKey = "unlockDateKey"
+private let wrongAttemptsKey = "wrongAttemptsKey"
+private let keychain = Keychain()
+
+/// Consecutive wrong passcode attempts, persisted in the keychain so the
+/// counter survives leaving the lock screen (or the whole app) between
+/// tries. Without persistence an attacker could cycle "4 wrong, back,
+/// re-enter" and never reach the lockout threshold.
+@Published public private(set) var wrongAttempts: Int
+
+public init() {
+	let interval = keychain[data: unlockDateKey]?.withUnsafeBytes { $0.load(as: Double.self) } as TimeInterval?
+	self.unlockDate = interval.map { Date(timeIntervalSinceReferenceDate: $0) }
+	self.wrongAttempts = keychain[data: wrongAttemptsKey]?.withUnsafeBytes { $0.load(as: Int.self) } ?? 0
+	guard unlockDate ?? .distantPast > Date() else { return }
+	createTimer()
+}
+
+/// Records one wrong attempt. Reaching `maxAttempts` starts the lockout and
+/// clears the counter, so the full budget is available again once the
+/// lockout expires.
+public func registerFailure(maxAttempts: Int) {
+	wrongAttempts += 1
+	guard wrongAttempts >= maxAttempts else {
+		persistAttempts()
+		return
 	}
+	wrongAttempts = 0
+	persistAttempts()
+	lockout()
+}
+
+/// Successful entry: the budget starts over.
+public func resetAttempts() {
+	guard wrongAttempts != 0 else { return }
+	wrongAttempts = 0
+	persistAttempts()
+}
+
+private func persistAttempts() {
+	keychain[data: wrongAttemptsKey] = withUnsafeBytes(of: wrongAttempts) { Data($0) }
+}
 	
 	public func lockout() {
 		let unlockDate = Date().addingTimeInterval(60 * 60 * 6 - 1)

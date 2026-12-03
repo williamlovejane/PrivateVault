@@ -30,7 +30,6 @@ public struct LockView: View {
 	/// that would otherwise give the vault away.
 	let onCancel: (() -> Void)?
 	@State var code = ""
-	@State var attempts = 0
 	@State var codeState: CodeState = .undefined
 	@State var incorrectAnimation = false
 	@State var showExitConfirm = false
@@ -54,7 +53,7 @@ public struct LockView: View {
 	var isDiscreet: Bool { onCancel != nil }
 	var remainingAttempts: Int {
 		if lockoutManager.isLockedOut { return 0 }
-		return settings.maxAttempts - attempts
+		return settings.maxAttempts - lockoutManager.wrongAttempts
 	}
 
 	public var body: some View {
@@ -63,7 +62,7 @@ public struct LockView: View {
 			VStack(spacing: 26) {
 				TelegramLockHeader(title: title, subtitle: subtitle)
 				AttemptsRemainingView(attemptsRemaining: remainingAttempts, unlockDate: lockoutManager.unlockDate)
-					.opacity(attempts > 0 || lockoutManager.isLockedOut ? 1.0 : 0.0)
+					.opacity(lockoutManager.wrongAttempts > 0 || lockoutManager.isLockedOut ? 1.0 : 0.0)
 				InputDisplay(input: $code, codeLength: passcodeManager.passcodeLength, textColor: textColor, displayColor: displayColor)
 					.shake(incorrectAnimation, distance: 10, count: 4)
 				KeypadView(input: input, delete: delete) {
@@ -77,7 +76,7 @@ public struct LockView: View {
 			.scaledForSmallScreen(cutoff: 640, scale: 0.9)
 			.onChange(of: lockoutManager.isLockedOut) { _, value in
 				guard !value else { return }
-				attempts = 0
+				lockoutManager.resetAttempts()
 				code = ""
 				codeState = .undefined
 			}
@@ -197,12 +196,14 @@ public struct LockView: View {
 
 	func allowEntry() {
 		passcodeManager.duressMode = false
+		lockoutManager.resetAttempts()
 		finishEntry()
 	}
 
 	/// Enter with the decoy passcode — shows an empty vault.
 	func allowEntryDuress() {
 		passcodeManager.duressMode = true
+		lockoutManager.resetAttempts()
 		finishEntry()
 	}
 
@@ -218,13 +219,13 @@ public struct LockView: View {
 	}
 	
 	func rejectEntry() {
-		attempts += 1
 		codeState = .incorrect
 		incorrectAnimation.toggle()
 		if settings.sound { SoundEffect.failure.play() }
-		if attempts == settings.maxAttempts {
-			lockoutManager.lockout()
-		} else {
+		// The counter lives in LockoutManager (keychain-backed), so leaving
+		// the lock screen between tries cannot reset it.
+		lockoutManager.registerFailure(maxAttempts: settings.maxAttempts)
+		if !lockoutManager.isLockedOut {
 			code = ""
 		}
 	}

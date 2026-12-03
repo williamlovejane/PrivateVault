@@ -260,8 +260,13 @@ public final class VideoPlayerController: UIViewController, UIGestureRecognizerD
 		DispatchQueue.global(qos: .userInitiated).async { [weak self] in
 			let url: URL?
 			if let data, !data.isEmpty {
-				let candidate = FileManager.default.temporaryDirectory
-					.appendingPathComponent("pv-player-\(UUID().uuidString)")
+				// Inside the store's own folder, so the whole lot can be
+				// emptied in one go — a locked vault should not leave
+				// playable copies of its videos lying around.
+				let folder = DiskStore.previewDirectory.appendingPathComponent("Player", isDirectory: true)
+				try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+				let candidate = folder
+					.appendingPathComponent(UUID().uuidString)
 					.appendingPathExtension(fileExtension)
 				do {
 					try data.write(to: candidate)

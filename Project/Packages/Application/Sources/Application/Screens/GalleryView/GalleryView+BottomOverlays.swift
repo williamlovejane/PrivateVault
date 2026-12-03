@@ -76,7 +76,10 @@ extension GalleryView {
 						return
 					}
 					let items = selectedItems.filter { $0.dataType != .url }
-					let urls = selectedItems.filter { $0.dataType == .url }.compactMap { $0.remoteUrl }
+					// A disguised entry must never leave the app as the
+					// address it is hiding; it has no contents to share, so
+					// it is left out rather than handed over as a link.
+					let urls = selectedItems.filter { $0.dataType == .url && !$0.isCamouflaged }.compactMap { $0.remoteUrl }
 					if items.isEmpty, !urls.isEmpty {
 						self.currentSheet = .share(urls)
 					} else {
@@ -110,15 +113,6 @@ extension GalleryView {
 		ColorButton(color: .teal, imageName: "house.fill") {
 			withAnimation { appState.currentFolder = nil }
 		}
-	}
-
-	/// Pulling the gallery down at the top opens the full browser mode. The
-	/// site page is full-screen, so a still-open page is already gone by then;
-	/// fall back to the URL remembered when a website was last opened.
-	func openBrowser() {
-		isSearching = false
-		appState.pendingBrowserURL = openSite?.url ?? appState.lastSiteURL
-		settings.appMode = .browser
 	}
 
 	/// Immediately locks the vault.
@@ -225,6 +219,12 @@ extension GalleryView {
 			} label: {
 				Text(L("Sort By"))
 				Image(systemName: "chevron.right")
+			}
+			Button(role: .destructive) {
+				removeDuplicates()
+			} label: {
+				Text(L("Remove Duplicates"))
+				Image(systemName: "doc.on.doc")
 			}
 			Divider()
 			Button {

@@ -21,6 +21,9 @@ struct ContentView: View {
 	@EnvironmentObject private var settings: UserSettings
 	@EnvironmentObject private var passcodeManager: PasscodeManager
 	@EnvironmentObject private var persistenceController: PersistenceManager
+	/// Observed so that finishing the camouflage setup converts the site
+	/// entries that were added before it, without waiting for a relaunch.
+	@ObservedObject private var camouflage = CamouflageConfig.shared
 	/// Whether at least one download is transferring right now. Only the
 	/// derived flag is stored, so the per-tick progress updates in
 	/// DownloadManager don't re-render the whole gallery.
@@ -54,7 +57,8 @@ struct ContentView: View {
 			// and the app switcher snapshot is already the game.
 			if settings.disguise {
 				MotaGameView(onUnlock: requestPasscode,
-				             showsMarker: settings.showEntryMarker)
+				             showsMarker: settings.showEntryMarker,
+				             entry: settings.entryConfig)
 					.ignoresSafeArea()
 			}
 
@@ -89,7 +93,7 @@ struct ContentView: View {
 		}
 		.onReceive(DownloadManager.finishPublisher, perform: handleDownloadFinished)
 		.onReceive(DownloadManager.requestPublisher) { _ in
-			guard !appState.isLocked else { return }
+			guard !appState.isLocked, !passcodeManager.duressMode else { return }
 			DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 		}
 		.onReceive(DownloadManager.rejectPublisher) { _ in
@@ -108,7 +112,10 @@ struct ContentView: View {
 			}
 			// A download request can arrive while the lock screen is up. Show
 			// the pending confirmation as soon as the vault is unlocked again.
-			if !locked, DownloadManager.shared.pendingRequest != nil {
+			// The duress vault must stay data-free, so a pending request stays
+			// hidden there until the vault is unlocked with the real passcode.
+			if !locked, !passcodeManager.duressMode,
+			   DownloadManager.shared.pendingRequest != nil {
 				DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 			}
 			applyIdleTimer()
@@ -135,6 +142,36 @@ struct ContentView: View {
 			// Never leave the screen pinned on after this screen goes away.
 			UIApplication.shared.isIdleTimerDisabled = false
 		}
+		// Sites added before the preset picture and tap region were chosen are
+		// converted as soon as the setup completes, and again once the store
+		// finishes loading on a launch that starts with it already done.
+		.onChange(of: camouflage.isReady) { _, _ in
+			convertExistingSites()
+		}
+		.onChange(of: persistenceController.ready) { _, _ in
+			convertExistingSites()
+			// Disguised entries are pictures kept as thumbnails only; this
+			// also strips contents that an earlier build stored on them.
+			persistenceController.refreshCamouflageThumbnails()
+		}
+		// Replacing the preset picture while adjusting the setup repaints the
+		// entries that are already disguised, so the gallery agrees with what
+		// opening one of them shows.
+		.onChange(of: camouflage.image) { _, _ in
+			guard persistenceController.ready else { return }
+			persistenceController.refreshCamouflageThumbnails()
+		}
+		.onAppear {
+			convertExistingSites()
+		}
+	}
+
+	/// Applies the disguise to site entries that still look like websites.
+	/// Both halves have to be in place first: without the picture there is
+	/// nothing to show, and without the region the address is unreachable.
+	private func convertExistingSites() {
+		guard persistenceController.ready, camouflage.isReady else { return }
+		persistenceController.applyCamouflageToExistingWebsites()
 	}
 
 	private var vault: some View {
@@ -142,19 +179,10 @@ struct ContentView: View {
 			Group {
 				if duressMode {
 					DuressGalleryView(isLocked: $appState.isLocked)
-				} else if settings.appMode == .browser {
-					BrowserView(onExit: { settings.appMode = .files },
-					            initialURL: appState.pendingBrowserURL,
-					            onInitialURLConsumed: { appState.pendingBrowserURL = nil })
-						.navigationBarHidden(true)
 				} else {
 					GalleryView(isLocked: $appState.isLocked)
 				}
 			}
-			// SwiftUI can keep a stale root inside NavigationView when the
-			// branch changes; keying on the mode guarantees the switch and
-			// re-runs BrowserView.onAppear so the pending URL is consumed.
-			.id(settings.appMode)
 		}
 		.id(duressMode) // rebuild the whole stack when entering/leaving duress mode
 		.navigationViewStyle(StackNavigationViewStyle())
@@ -176,23 +204,36 @@ struct ContentView: View {
 	private func handleScenePhase(_ phase: ScenePhase) {
 		switch phase {
 		case .inactive:
-			// iOS snapshots the app around now. Fading the vault out (rather
-			// than tearing it down) keeps any presented sheet alive, so the
-			// file picker still works when the app comes back.
-			if settings.disguise, !isPresentingSheet {
-				hidingForSwitch = true
+			// iOS snapshots the app around now. The vault always hides: with
+			// no sheet up the fade reveals the game underneath (or black when
+			// the disguise is off), and any presented sheet keeps working
+			// through the round trip. A presented sheet or full-screen cover,
+			// though, lives in a layer above the faded view and shows its own
+			// content — a Quick Look preview, an item editor — so only a
+			// window above everything can hide that from the snapshot.
+			if isPresentingSheet {
+				PrivacyShield.shared.show()
 			}
+			hidingForSwitch = true
 		case .background:
+			PrivacyShield.shared.hide()
 			hidingForSwitch = false
 			appState.isLocked = true
-			if settings.disguise {
-				appState.showingPasscode = false
-				passcodeManager.duressMode = false
-			}
+			appState.showingPasscode = false
+			passcodeManager.duressMode = false
 			DownloadConfirmationPresenter.shared.dismiss()
+			// The vault is locked now, so the decrypted copies that previews,
+			// shares and the player needed are dead weight: they take up space
+			// until iOS decides to reclaim tmp, which on a sideloaded
+			// container can be never. Drop them here rather than relying on
+			// every screen remembering to clean up after itself.
+			DiskStore.purgePreviewFiles()
 		case .active:
+			PrivacyShield.shared.hide()
 			hidingForSwitch = false
-			if DownloadManager.shared.pendingRequest != nil, !appState.isLocked {
+			if DownloadManager.shared.pendingRequest != nil,
+			   !appState.isLocked,
+			   !passcodeManager.duressMode {
 				DownloadConfirmationPresenter.shared.show(context: persistenceController.context)
 			}
 			// Background transfers can finish while the app is
@@ -210,8 +251,9 @@ struct ContentView: View {
 	}
 
 	/// A system sheet (document picker, photo picker, share sheet) also makes
-	/// the scene inactive. Hiding the vault then would flash the game behind
-	/// the sheet as it animates away, so those are left alone.
+	/// the scene inactive. Those are handled together with the vault's own
+	/// presentations: the vault always fades, and the PrivacyShield window
+	/// covers whatever the presentation itself is showing.
 	private var isPresentingSheet: Bool {
 		guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
 		      let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { return false }

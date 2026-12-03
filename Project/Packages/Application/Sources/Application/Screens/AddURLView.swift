@@ -156,11 +156,25 @@ struct AddURLView: View {
 		let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 			? (url.host ?? url.absoluteString)
 			: name.trimmingCharacters(in: .whitespacesAndNewlines)
-		_ = StoredItem(context: persistenceController.context,
-		               url: url,
-		               previewData: iconData,
-		               name: displayName,
-		               folder: appState.currentFolder)
+		let item = StoredItem(context: persistenceController.context,
+		                      url: url,
+		                      previewData: iconData,
+		                      name: displayName,
+		                      folder: appState.currentFolder)
+		// Sites covered by the camouflage are stored as a photo: the gallery
+		// shows the preset picture under a picture-style name, and the address
+		// only opens through the hidden tap sequence.
+		let camouflage = CamouflageConfig.shared
+		if camouflage.isReady, CamouflageConfig.matches(url) {
+			item.isCamouflaged = true
+			item.name = CamouflageConfig.decoyName()
+			if let thumbnail = camouflage.thumbnailData {
+				item.previewData = thumbnail
+				// List mode prints a size under every file name; a photo with
+				// a blank line there would be the one row that looks odd.
+				item.size = Int64(thumbnail.count)
+			}
+		}
 		persistenceController.save()
 		dismiss()
 	}

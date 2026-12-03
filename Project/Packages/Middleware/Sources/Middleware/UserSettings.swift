@@ -8,11 +8,6 @@
 import Persistence
 import SwiftUI
 
-public enum AppMode: Int {
-	case files = 0
-	case browser = 1
-}
-
 /// How the gallery lays out folders and files.
 public enum GalleryLayout: Int, CaseIterable, Identifiable {
 	/// Square icon grid (the original layout).
@@ -78,10 +73,6 @@ public class UserSettings: ObservableObject {
 	@Published public var keepScreenAwake = UserDefaults.standard.object(forKey: .keepScreenAwake) as? Bool ?? true {
 		didSet { UserDefaults.standard.set(keepScreenAwake, forKey: .keepScreenAwake) }
 	}
-	
-	@Published public var appMode: AppMode = AppMode(rawValue: UserDefaults.standard.integer(forKey: .appMode)) ?? .files {
-		didSet { UserDefaults.standard.set(appMode.rawValue, forKey: .appMode) }
-	}
 
 	/// Launch into a playable tower game instead of the passcode screen.
 	/// On by default: the whole point is that opening the app looks like
@@ -128,7 +119,6 @@ private extension String {
 	static let sound = "sound"
 	static let hapticFeedback = "hapticFeedback"
 	static let keepScreenAwake = "keepScreenAwake"
-	static let appMode = "appMode"
 	static let disguise = "disguise"
 	static let showEntryMarker = "showEntryMarker"
 }

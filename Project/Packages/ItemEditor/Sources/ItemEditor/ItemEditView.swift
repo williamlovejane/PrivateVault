@@ -27,6 +27,9 @@ public struct ItemEditView: View {
 	@State private var selectedPhoto: PhotosPickerItem?
 	@State private var isFetchingIcon = false
 	@State private var showInvalidAddressAlert = false
+	/// The label the disguised entry had when the editor opened, used to keep
+	/// it from ending up blank if the field is cleared.
+	@State private var originalName: String = ""
 
 	public init(item: StoredItem) {
 		self.item = item
@@ -38,7 +41,7 @@ public struct ItemEditView: View {
 				Section(header: Text(L("Name"))) {
 					TextField("Name", text: $item.name.default(""))
 				}
-				if item.dataType == .url {
+				if item.dataType == .url, !item.isCamouflaged {
 					Section(header: Text(L("Address"))) {
 						TextField("https://example.com", text: $urlDraft)
 							.keyboardType(.URL)
@@ -96,8 +99,11 @@ public struct ItemEditView: View {
 				}
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle(L("Edit"))
+			.navigationTitle(L(item.isCamouflaged ? "Rename" : "Edit"))
 			.onAppear {
+				if originalName.isEmpty {
+					originalName = item.name ?? ""
+				}
 				if urlDraft.isEmpty {
 					urlDraft = item.remoteUrl?.absoluteString ?? ""
 				}
@@ -173,7 +179,18 @@ public struct ItemEditView: View {
 
 	/// Saves the edited address; if the draft is invalid, shows an alert and
 	/// keeps the editor open so nothing is silently lost.
+	///
+	/// A disguised entry has no address field on purpose — the editor is only
+	/// there to let its label be renamed — so nothing is validated or written
+	/// for it beyond the name the field already binds to.
 	func applyAddressDraft() {
+		if item.isCamouflaged {
+			let trimmed = (item.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+			item.name = trimmed.isEmpty ? originalName : trimmed
+			presentationMode.wrappedValue.dismiss()
+			persistenceController.save()
+			return
+		}
 		if item.dataType == .url {
 			guard let url = normalizedDraftURL() else {
 				showInvalidAddressAlert = true

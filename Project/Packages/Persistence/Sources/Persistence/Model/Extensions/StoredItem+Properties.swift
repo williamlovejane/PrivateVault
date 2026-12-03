@@ -11,6 +11,9 @@ import UIKit
 public extension StoredItem {
 	func generatePreview() -> Image? {
 		guard let data = previewData, let image = UIImage(data: data) else { return nil }
+		// A disguised site is shown as the preset picture, so it keeps its own
+		// framing instead of being normalised like a website icon.
+		guard !isCamouflaged else { return Image(uiImage: image) }
 		switch dataType {
 		case .url:
 			// Website icons are normalized on the fly: older entries were saved

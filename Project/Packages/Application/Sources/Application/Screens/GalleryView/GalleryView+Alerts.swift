@@ -50,6 +50,21 @@ extension GalleryView {
 			             message: Text(L("Are you sure you want to delete this folder? This action can't be undone.")),
 			             primaryButton: .destructive(Text(L("Delete"))) { deleteFolder(folder) },
 			             secondaryButton: .cancel())
+		case let .deleteDuplicatesConfirmation(duplicates, groups, folders, bytes):
+			return Alert(title: Text(L("Remove Duplicates")),
+			             message: Text(String(format: L("Found %lld duplicate groups across %lld folders in the whole vault. %lld extra copies will be deleted, keeping the oldest file of each group. This frees about %@. This action can't be undone."),
+			                                  groups, folders, duplicates.count, ByteSize.string(bytes))),
+			             primaryButton: .destructive(Text(L("Delete"))) { delete(Set(duplicates)) },
+			             secondaryButton: .cancel())
+		case .noDuplicatesFound:
+			return Alert(title: Text(L("Remove Duplicates")),
+			             message: Text(L("No duplicate files found in the vault.")),
+			             dismissButton: .default(Text(L("Ok"))))
+		case let .fingerprintsInProgress(completed, total):
+			return Alert(title: Text(L("Still Indexing")),
+			             message: Text(String(format: L("File fingerprints are still being computed (%lld of %lld). Duplicate detection becomes available when this finishes."),
+			                                  completed, total)),
+			             dismissButton: .default(Text(L("Ok"))))
 		}
 	}
 }

@@ -14,6 +14,8 @@ public extension StoredItem {
 		self.init(context: context)
 		self.id = UUID().uuidString
 		self.data = data
+		self.size = Int64(data.count)
+		self.contentHash = data.md5Hex
 		self.previewData = previewData
 		self.dataType = type
 		self.name = name
@@ -39,6 +41,8 @@ public extension StoredItem {
 		self.init(context: context)
 		self.id = UUID().uuidString
 		self.data = data
+		self.size = Int64(data?.count ?? 0)
+		self.contentHash = data?.md5Hex
 		self.previewData = resizedImage
 		self.dataType = .image
 		self.name = name

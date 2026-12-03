@@ -7,6 +7,7 @@
 "Done" = "完成";
 "Save" = "保存";
 "Edit" = "编辑";
+"Rename" = "重命名";
 "Delete" = "删除";
 "Remove" = "移除";
 "Add" = "添加";
@@ -313,3 +314,25 @@
 "Back to editing" = "返回调整";
 "Hold, then tap the corner" = "先长按，再连点左下角";
 "Gesture fired" = "手势已触发";
+
+/* Duplicate detection */
+"Duplicate ×%lld" = "重复 ×%lld";
+"Remove Duplicates" = "删除重复文件";
+"Found %lld duplicate groups across %lld folders in the whole vault. %lld extra copies will be deleted, keeping the oldest file of each group. This frees about %@. This action can't be undone." = "整个保险箱共 %2$lld 个文件夹中发现 %1$lld 组重复文件，将删除 %3$lld 个额外副本（每组保留最早的一份），可释放约 %4$@。此操作无法撤销。";
+"No duplicate files found in the vault." = "没有发现重复文件。";
+"Still Indexing" = "正在建立文件指纹";
+"File fingerprints are still being computed (%lld of %lld). Duplicate detection becomes available when this finishes." = "正在计算文件指纹（%1$lld/%2$lld），完成后才能检测重复文件。";
+
+/* Website camouflage */
+"Website Camouflage" = "网站伪装";
+"Both options disappear for good once set. After that, website entries whose address contains telegram are shown as the picture, and five quick taps inside the chosen area open the real site." = "两项设置完成后入口永久隐藏，无法再修改。此后地址中包含 telegram 的网站条目会显示为这张图片，在选定区域内连续快速点击 5 下才会打开真实网站。";
+"Website entries whose address contains telegram are shown as the picture, and five quick taps inside the chosen area open the real site." = "地址中包含 telegram 的网站条目会显示为这张图片，在选定区域内连续快速点击 5 下才会打开真实网站。";
+"Hide These Options?" = "隐藏这两项设置？";
+"Hide" = "隐藏";
+"Keep" = "保留";
+"They can be brought back later if you need to change them." = "以后需要调整时还能再叫出来。";
+"Preset Picture" = "预设图片";
+"Tap Area" = "连点区域";
+"Drag a box over the picture. Five quick taps inside it open the site." = "在图片上拖动框选区域，在该区域内连续快速点击 5 下即可打开网站。";
+"Drag a box over the picture. Drag inside it to move it. Five quick taps inside it open the site." = "在图片上拖动框选区域；在框内拖动可移动位置。在该区域内连续快速点击 5 下即可打开网站。";
+"Choose the preset picture first." = "请先设置预设图片。";

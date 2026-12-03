@@ -27,8 +27,26 @@ public class DiskStore: ObservableObject {
 	}
 	
 	public init() {}
-	
-	public func url(for item: StoredItem, in folder: URL = FileManager.default.temporaryDirectory) throws -> URL {
+
+	/// Where previews, share copies and the player's working copies go.
+	///
+	/// A folder of its own instead of the tmp root so it can be emptied as a
+	/// unit: these are decrypted copies of vault contents, and they must not
+	/// outlive the session that needed them.
+	public static var previewDirectory: URL {
+		FileManager.default.temporaryDirectory.appendingPathComponent("Preview", isDirectory: true)
+	}
+
+	/// Deletes every extracted copy at once.
+	///
+	/// Safe at any time: `_addItem` checks that a reused file still exists and
+	/// re-extracts it when it does not, so emptying this folder can never
+	/// leave a preview pointing at nothing.
+	public static func purgePreviewFiles() {
+		try? FileManager.default.removeItem(at: previewDirectory)
+	}
+
+	public func url(for item: StoredItem, in folder: URL = DiskStore.previewDirectory) throws -> URL {
 		guard let id = item.id else { throw StoreError.missingId }
 		guard let fileExtension = item.fileExtension else { throw StoreError.missingExtension }
 		var url = folder.appendingPathComponent(id)
@@ -87,8 +105,17 @@ public class DiskStore: ObservableObject {
 			return Fail<Item, Error>(error: StoreError.missingId).eraseToAnyPublisher()
 		}
 		if let diskItem = stored[id] {
-			diskItem.references += 1
-			return diskItem.task.map { Item(stored: item, url: $0) }.eraseToAnyPublisher()
+			// Only reuse the extracted file while it is still there: the
+			// preview folder can be emptied by a purge or by iOS reclaiming
+			// tmp, and handing out a URL to a file that is gone is what made
+			// previews show the system's "cannot preview" page.
+			if let url = diskItem.completedURL, FileManager.default.fileExists(atPath: url.path) {
+				diskItem.references += 1
+				return diskItem.task.map { Item(stored: item, url: $0) }.eraseToAnyPublisher()
+			}
+			// Either the file was removed, or the last attempt failed. Both
+			// cases start over instead of replaying a stale result.
+			stored[id] = nil
 		}
 		
 		do {
@@ -108,6 +135,8 @@ public class DiskStore: ObservableObject {
 		var references: Int
 		var state: State
 		var task: AnyPublisher<URL, Error>
+		/// Set once the file is on disk; `nil` while writing or after failure.
+		var completedURL: URL?
 		
 		init(task: AnyPublisher<URL, Error>) {
 			self.references = 1
@@ -134,6 +163,7 @@ public class DiskStore: ObservableObject {
 					}
 					try data.write(to: fileUrl)
 					if let diskItem = self.stored[id] {
+						diskItem.completedURL = fileUrl
 						diskItem.task = Just(fileUrl)
 							.setFailureType(to: Error.self)
 							.eraseToAnyPublisher()

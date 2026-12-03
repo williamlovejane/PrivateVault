@@ -31,6 +31,9 @@ let package = Package(
 			localPackages.map { Target.Dependency.byName(name: $0) }
 				+ remotePackages.flatMap(\.targetDependencies),
 			swiftSettings: [.swiftLanguageMode(.v5)],
+			// Read-only access to the store file, used to locate external blobs
+			// without faulting them into memory.
+			linkerSettings: [.linkedLibrary("sqlite3")],
 		),
 	],
 )

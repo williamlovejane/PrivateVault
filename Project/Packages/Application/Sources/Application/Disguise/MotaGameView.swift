@@ -69,7 +69,9 @@ struct MotaGameView: UIViewRepresentable {
 		context.coordinator.onUnlock = onUnlock
 		context.coordinator.showsMarker = showsMarker
 		context.coordinator.entry = entry
-		webView.isUserInteractionEnabled = interactive
+		if webView.isUserInteractionEnabled != interactive {
+			webView.isUserInteractionEnabled = interactive
+		}
 		// While the editor is framing the boxes the game cannot be touched,
 		// so there is no reason to push a new config on every drag frame.
 		if interactive { context.coordinator.applyEntry() }
@@ -83,6 +85,7 @@ struct MotaGameView: UIViewRepresentable {
 		let storageName: String
 		weak var webView: WKWebView?
 		private var lastEntryJSON: String?
+		private var lastMarker: Bool?
 
 		let schemeHandler: MotaSchemeHandler
 		let contentController = WKUserContentController()
@@ -194,11 +197,18 @@ struct MotaGameView: UIViewRepresentable {
 		/// The page decides where the entry is, so the marker is toggled from
 		/// here rather than by rebuilding the web view.
 		func applyMarker() {
+			guard lastMarker != showsMarker else { return }
+			lastMarker = showsMarker
 			webView?.evaluateJavaScript("window.__motaMarker && window.__motaMarker(\(showsMarker ? "true" : "false"))",
 			                            completionHandler: nil)
 		}
 
 		func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+			// A reload starts from a blank document: neither the entry
+			// config nor the marker exists there any more, so the "already
+			// applied" bookkeeping has to be dropped along with it.
+			lastEntryJSON = nil
+			lastMarker = nil
 			applyEntry()
 			applyMarker()
 		}

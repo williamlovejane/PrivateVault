@@ -6,10 +6,13 @@
 //
 
 import Shared
+import Combine
 import LocalAuthentication
 import LockScreen
 import Middleware
+import PhotosUI
 import SwiftUI
+import UIKit
 import UIToolKit
 
 public struct SettingsView: View {
@@ -17,6 +20,15 @@ public struct SettingsView: View {
 	@EnvironmentObject private var passcodeManager: PasscodeManager
 	@EnvironmentObject private var language: LanguageManager
 	@Environment(\.dismiss) var dismiss
+
+	/// Shared so the rows below disappear the moment a value is saved.
+	@ObservedObject private var camouflage = CamouflageConfig.shared
+	@State private var showCamouflagePicker = false
+	@State private var pickedCamouflageImage: PhotosPickerItem?
+	@State private var showHidePrompt = false
+	/// Taps collected on the title so far, and when the last one landed.
+	@State private var titleTaps = 0
+	@State private var lastTitleTap = Date.distantPast
 
 	let biometricsContext = LAContext()
 
@@ -130,6 +142,45 @@ public struct SettingsView: View {
 						}
 					}
 				}
+				// The rows show until both halves are set, and again after the
+				// settings title has been tapped ten times. Once both are set
+				// the section takes itself away, so nothing advertises it.
+				if camouflage.showsSettings {
+					Section(header: Text(L("Website Camouflage")), footer: Text(L("Website entries whose address contains telegram are shown as the picture, and five quick taps inside the chosen area open the real site."))) {
+						Button {
+							showCamouflagePicker = true
+						} label: {
+							HStack {
+								Label(L("Preset Picture"), systemImage: "photo")
+									.foregroundColor(.primary)
+								Spacer()
+								Image(systemName: "chevron.right")
+									.font(.footnote.weight(.semibold))
+									.foregroundColor(Color(.tertiaryLabel))
+							}
+						}
+						NavigationLink(destination: CamouflageRegionView(image: camouflage.image,
+						                                                 initial: camouflage.region) { region in
+							camouflage.save(region: region)
+							askAboutHiding()
+						}) {
+							HStack {
+								Label(L("Tap Area"), systemImage: "hand.tap")
+								Spacer()
+							}
+						}
+					}
+					// Kept with the section (and away from the other alerts on
+					// this screen) because it only ever fires from these rows.
+					.alert(Text(L("Hide These Options?")), isPresented: $showHidePrompt) {
+						Button(L("Hide"), role: .destructive) {
+							camouflage.hide()
+						}
+						Button(L("Keep"), role: .cancel) {}
+					} message: {
+						Text(L("They can be brought back later if you need to change them."))
+					}
+				}
 				Section(header: Text(L("General"))) {
 					Picker(L("Language"), selection: $language.language) {
 						ForEach(AppLanguage.allCases) { option in
@@ -166,22 +217,13 @@ public struct SettingsView: View {
 					Text(L("Grid")).tag(GalleryLayout.grid)
 					Text(L("List")).tag(GalleryLayout.list)
 				}
-				Button {
-					dismiss()
-					settings.appMode = .browser
-				} label: {
-						HStack {
-							Label(L("Web Browser"), systemImage: "globe")
-							Spacer()
-						}
-					}
-					NavigationLink(destination: StorageInspectorView()) {
-						HStack {
-							Label(L("Storage & Files"), systemImage: "internaldrive")
-							Spacer()
-						}
+				NavigationLink(destination: StorageInspectorView()) {
+					HStack {
+						Label(L("Storage & Files"), systemImage: "internaldrive")
+						Spacer()
 					}
 				}
+			}
 				Section(header: Text(L("Legal"))) {
 					NavigationLink(destination: AboutView()) {
 						Text(L("About"))
@@ -195,7 +237,21 @@ public struct SettingsView: View {
 				}
 			}
 			.listStyle(InsetGroupedListStyle())
-			.navigationTitle(L("Settings"))
+			.navigationBarTitleDisplayMode(.inline)
+			.photosPicker(isPresented: $showCamouflagePicker, selection: $pickedCamouflageImage, matching: .images)
+			.onChange(of: pickedCamouflageImage) { _, picked in
+				guard let picked else { return }
+				Task {
+					let data = try? await picked.loadTransferable(type: Data.self)
+					await MainActor.run {
+						if let data, let image = UIImage(data: data) {
+							camouflage.save(image: image)
+						}
+						pickedCamouflageImage = nil
+						askAboutHiding()
+					}
+				}
+			}
 			.navigationDestination(isPresented: $resetPasscode) { resetView }
 			.navigationDestination(isPresented: $setDecoyPasscode) { decoyView }
 			.alert(Text(L("Decoy Can't Match Passcode")), isPresented: $showDecoyConflict) {
@@ -207,10 +263,50 @@ public struct SettingsView: View {
 				ToolbarItem(placement: .cancellationAction) {
 					ModalDismissButton(dismiss)
 				}
+				// The title doubles as the way back to the camouflage rows.
+				// Nothing marks it as tappable: ten quick taps bring them
+				// back, anything less does nothing at all.
+				ToolbarItem(placement: .principal) {
+					Text(L("Settings"))
+						.font(.headline)
+						.contentShape(Rectangle())
+						.padding(.horizontal, 8)
+						.onTapGesture(perform: handleTitleTap)
+				}
 			}
 		}
 	}
-	
+
+	/// Counts taps on the title. A pause longer than `revealTapGap` starts
+	/// the count over, so stray taps spread over a session never add up.
+	func handleTitleTap() {
+		let now = Date()
+		if now.timeIntervalSince(lastTitleTap) > CamouflageConfig.revealTapGap {
+			titleTaps = 0
+		}
+		titleTaps += 1
+		lastTitleTap = now
+
+		guard titleTaps >= CamouflageConfig.revealTapsNeeded else { return }
+		titleTaps = 0
+		lastTitleTap = .distantPast
+		camouflage.reveal()
+	}
+
+	/// Offers to put the rows away again after a save.
+	///
+	/// Only when the rows were brought back by the title taps: the first
+	/// setup hides them on its own, and asking then would only be noise.
+	private func askAboutHiding() {
+		guard camouflage.isRevealed else { return }
+		// A beat later: the region editor is still being popped at this point,
+		// and an alert raised mid-transition never appears.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+			guard camouflage.isRevealed else { return }
+			showHidePrompt = true
+		}
+	}
+
 	var resetView: some View {
 		SetPasscodeView { newCode, newLength in
 			// A decoy passcode must match the real passcode's length. If the real

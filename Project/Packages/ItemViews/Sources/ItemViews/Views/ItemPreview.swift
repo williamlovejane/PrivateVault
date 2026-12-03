@@ -24,17 +24,25 @@ public struct ItemPreview: View {
 	
 	public var body: some View {
 		if let image = PreviewCache.shared.cachedImage(for: item) {
-			switch item.dataType {
-			case .file:
-				FilePreview(image: image)
-			case .image:
+			if item.isCamouflaged {
+				// Disguised entries look like any other photo in the vault:
+				// full picture, no icon badge, no website framing.
 				image
 					.resizable()
 					.aspectRatio(contentMode: .fit)
-			case .video:
-				VideoIconPreview(image: image)
-			case .url:
-				URLIconPreview(image: image)
+			} else {
+				switch item.dataType {
+				case .file:
+					FilePreview(image: image)
+				case .image:
+					image
+						.resizable()
+						.aspectRatio(contentMode: .fit)
+				case .video:
+					VideoIconPreview(image: image)
+				case .url:
+					URLIconPreview(image: image)
+				}
 			}
 		} else {
 			BlankPreview(type: item.dataType)

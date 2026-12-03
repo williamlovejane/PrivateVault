@@ -14,7 +14,7 @@ extension GalleryView {
 		case settings
 		case cameraPicker
 		case documentScanner
-		case share([URL])
+		case share([Any])
 		case itemEdit(StoredItem)
 		case addNewFolder
 		case editFolder(Folder)
@@ -49,20 +49,26 @@ extension GalleryView {
 		case persistenceError(String)
 		case persistenceFatalError(String)
 		case importErrors([ImportError])
-		case deleteFolderConfirmation(Folder)
-		
-		var id: Int {
-			switch self {
-			case .showPermissionAlert: return 0
-			case .deleteItemConfirmation: return 1
-			case .deleteItemsConfirmation: return 2
-			case .emptyClipboard: return 3
-			case .persistenceError: return 4
-			case .persistenceFatalError: return 5
-			case .importErrors: return 6
-			case .deleteFolderConfirmation: return 7
-			}
+	case deleteFolderConfirmation(Folder)
+	case deleteDuplicatesConfirmation(duplicates: [StoredItem], groups: Int, folders: Int, bytes: Int64)
+	case noDuplicatesFound
+	case fingerprintsInProgress(completed: Int, total: Int)
+	
+	var id: Int {
+		switch self {
+		case .showPermissionAlert: return 0
+		case .deleteItemConfirmation: return 1
+		case .deleteItemsConfirmation: return 2
+		case .emptyClipboard: return 3
+		case .persistenceError: return 4
+		case .persistenceFatalError: return 5
+		case .importErrors: return 6
+		case .deleteFolderConfirmation: return 7
+		case .deleteDuplicatesConfirmation: return 8
+		case .noDuplicatesFound: return 9
+		case .fingerprintsInProgress: return 10
 		}
+	}
 	}
 }
 
