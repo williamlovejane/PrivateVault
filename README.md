@@ -19,7 +19,7 @@ Easily import your files in multiple ways, use the photo or file pickers, drag t
 
 Use tags to sort and filter your files.
 
-Unlock with FaceID or TouchID for instant access.
+Unlock with your passcode.
 
 ## Building the code
 

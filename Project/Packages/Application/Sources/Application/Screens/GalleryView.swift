@@ -118,6 +118,15 @@ struct GalleryView: View {
 			}
 		}
 		.onAppear {
+			// The vault view is torn down whenever the app locks, but AppState
+			// keeps the last folder. Sync it here: otherwise tapping that same
+			// folder after unlocking does nothing, because AppState's value
+			// never actually changes and the onChange below never fires.
+			if let folder = appState.currentFolder {
+				currentFolder = folder.isDeleted ? nil : folder
+			} else {
+				currentFolder = nil
+			}
 			persistenceController.fatalErrorString.map { currentAlert = .persistenceFatalError($0) }
 			// Items imported before fingerprints existed need a one-time pass so
 			// the list can show sizes and flag duplicates.

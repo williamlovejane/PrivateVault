@@ -30,10 +30,6 @@ public class UserSettings: ObservableObject {
 		didSet { UserDefaults.standard.set(maxAttempts, forKey: .maxAttempts) }
 	}
 	
-	@Published public var biometrics = UserDefaults.standard.object(forKey: .biometrics) as? Bool ?? true {
-		didSet { UserDefaults.standard.set(biometrics, forKey: .biometrics) }
-	}
-	
 	@Published public var columns = UserDefaults.standard.object(forKey: .columns) as? Int ?? 3 {
 		didSet { UserDefaults.standard.set(columns, forKey: .columns) }
 	}
@@ -109,7 +105,6 @@ public class UserSettings: ObservableObject {
 }
 
 private extension String {
-	static let biometrics = "biometrics"
 	static let maxAttempts = "maxAttempts"
 	static let columns = "columns"
 	static let iconSize = "iconSize"

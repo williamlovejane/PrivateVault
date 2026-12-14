@@ -66,9 +66,7 @@ public struct LockView: View {
 				InputDisplay(input: $code, codeLength: passcodeManager.passcodeLength, textColor: textColor, displayColor: displayColor)
 					.shake(incorrectAnimation, distance: 10, count: 4)
 				KeypadView(input: input, delete: delete) {
-					BiometricAuthenticationButton {
-						allowEntry()
-					}
+					Spacer()
 				}
 				.lockedOut(lockoutManager.isLockedOut)
 			}
@@ -124,9 +122,6 @@ public struct LockView: View {
 			} else {
 				Text(L("The app will close. Your vault stays locked — you'll need to enter the passcode again next time."))
 			}
-		}
-		.onShake {
-			withAnimation { settings.biometrics = true }
 		}
 	}
 

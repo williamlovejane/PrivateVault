@@ -7,7 +7,6 @@
 
 import Shared
 import Combine
-import LocalAuthentication
 import LockScreen
 import Middleware
 import PhotosUI
@@ -30,8 +29,6 @@ public struct SettingsView: View {
 	@State private var titleTaps = 0
 	@State private var lastTitleTap = Date.distantPast
 
-	let biometricsContext = LAContext()
-
 	@State var resetPasscode: Bool = false
 	@State var setDecoyPasscode: Bool = false
 	@State var showDecoyConflict: Bool = false
@@ -39,30 +36,11 @@ public struct SettingsView: View {
 	
 	public init() {}
 	
-	var biometricSupported: Bool {
-		biometricsContext.availableType != .none
-	}
-
-	var biometricTitle: String {
-		switch biometricsContext.availableType {
-		case .faceID: return "Face ID"
-		case .touchID: return "Touch ID"
-		case _: return ""
-		}
-	}
-
 	public var body: some View {
 		NavigationStack {
 			Form {
-				Section(header: Text(L("Security"))) {
-					if biometricSupported {
-						HStack {
-							Text(L(biometricTitle))
-							Spacer()
-							Toggle("", isOn: $settings.biometrics)
-						}
-					}
-					HStack {
+			Section(header: Text(L("Security"))) {
+				HStack {
 						Stepper(value: $settings.maxAttempts, in: 1 ... 10) {
 							HStack {
 								Text(L("Attempt Limit"))
@@ -350,15 +328,6 @@ public struct SettingsView: View {
 		}
 	}
 
-	func requestBiometric() {
-		let context = LAContext()
-		var error: NSError?
-
-		if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
-		} else {
-			return
-		}
-	}
 }
 
 struct SettingsView_Previews: PreviewProvider {
